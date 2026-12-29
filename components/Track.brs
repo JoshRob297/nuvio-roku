@@ -126,7 +126,9 @@ function Track_PlaybackEntry(row as dynamic, source as string) as dynamic
         outEpisode = n
         vid = id + ":" + s.ToStr() + ":" + n.ToStr()
         if source = "trakt" and s > 0 and n > 0
-            mapped = EpMap_ProviderToAddon("trakt", id, id, "", s, n, Str_Of(ep.title))
+            tmdb = ""
+            if type(show.ids) = "roAssociativeArray" then tmdb = Str_Any(show.ids.tmdb)
+            mapped = EpMap_ProviderToAddon("trakt", id, id, tmdb, s, n, Str_Of(ep.title))
             if Str_Of(mapped.status) = "mapped" and Str_Of(mapped.conf) <> "index" and Str_Of(mapped.conf) <> ""
                 outSeason = ToInt(mapped.s, s)
                 outEpisode = ToInt(mapped.e, n)
@@ -152,7 +154,9 @@ function Track_History(source as string, integ as object) as object
                     id = Track_Id(row.show.ids)
                     if id <> ""
                         at = Track_Time(Str_Of(row.watched_at))
-                        rows.Push({ id: id, at: at, s: ToInt(row.episode.season, -1), e: ToInt(row.episode.number, -1), title: Str_Of(row.episode.title) })
+                        tmdb = ""
+                        if type(row.show.ids) = "roAssociativeArray" then tmdb = Str_Any(row.show.ids.tmdb)
+                        rows.Push({ id: id, tmdb: tmdb, at: at, s: ToInt(row.episode.season, -1), e: ToInt(row.episode.number, -1), title: Str_Of(row.episode.title) })
                     end if
                 end if
             end for
@@ -169,7 +173,7 @@ function Track_History(source as string, integ as object) as object
                 s = ToInt(row.s, -1)
                 n = ToInt(row.e, -1)
                 if Left(row.id, 2) = "tt" and s > 0 and n > 0
-                    mapped = EpMap_ProviderToAddon("trakt", row.id, row.id, "", s, n, row.title)
+                    mapped = EpMap_ProviderToAddon("trakt", row.id, row.id, Str_Of(row.tmdb), s, n, row.title)
                     if Str_Of(mapped.status) = "mapped" and Str_Of(mapped.conf) <> "index" and Str_Of(mapped.conf) <> ""
                         s = ToInt(mapped.s, s)
                         n = ToInt(mapped.e, n)

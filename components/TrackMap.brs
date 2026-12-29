@@ -81,10 +81,12 @@ end function
 sub EpMap_BudgetStart()
     m.epmapBudgetOn = true
     m.epmapBudgetUsed = 0
+    m.epmapUnpack = invalid
 end sub
 
 sub EpMap_BudgetEnd()
     m.epmapBudgetOn = false
+    m.epmapUnpack = invalid
 end sub
 
 function EpMap_BudgetLimit() as integer
@@ -168,10 +170,17 @@ function EpMap_EnsureCrosswalk(provider as string, metaId as string, imdb as str
             cw = { same: true, unavailable: false, reason: "", a2p: {}, p2a: {}, stats: Ep_EmptyStats() }
             return { status: "same", reason: "", crosswalk: cw, cached: true, entryAt: ToInt(cached.at, 0), entry: cached, fp: fpAddon, show: showId, addonKeys: addonKeys }
         end if
+        memoKey = key + "|" + ToInt(cached.at, 0).ToStr() + "|" + ToInt(cached.exp, 0).ToStr() + "|" + Str_Of(cached.fpProvider)
+        if type(m.epmapUnpack) = "roAssociativeArray" and m.epmapUnpack.DoesExist(memoKey)
+            return { status: "ok", reason: "", crosswalk: m.epmapUnpack[memoKey], cached: true, entryAt: ToInt(cached.at, 0), entry: cached, fp: fpAddon, show: showId, addonKeys: addonKeys }
+        end if
         cw = Ep_UnpackCrosswalk(cached)
         if type(cw) = "roAssociativeArray" and not Bool_Of(cw.unavailable, false)
             if type(cw.a2p) = "roAssociativeArray" and type(cw.p2a) = "roAssociativeArray"
                 if cw.a2p.Count() > 0 or cw.p2a.Count() > 0
+                    Ep_AttachAddonIndex(cw, addon)
+                    if type(m.epmapUnpack) <> "roAssociativeArray" or m.epmapUnpack.Count() >= 8 then m.epmapUnpack = {}
+                    m.epmapUnpack[memoKey] = cw
                     return { status: "ok", reason: "", crosswalk: cw, cached: true, entryAt: ToInt(cached.at, 0), entry: cached, fp: fpAddon, show: showId, addonKeys: addonKeys }
                 end if
             end if
@@ -196,9 +205,11 @@ function EpMap_EnsureCrosswalk(provider as string, metaId as string, imdb as str
     if not Bool_Of(fres.ok, false)
         reason = Str_Of(fres.reason)
         if reason = "" then reason = "offline"
-        if cached <> invalid and not Bool_Of(cached.neg, false) and not Bool_Of(cached.same, false)
-            cached.at = now
-            EpMap_CachePut(key, cached, now)
+        if cached <> invalid and not Bool_Of(cached.neg, false)
+            kept = {}
+            kept.Append(cached)
+            kept.at = now
+            EpMap_CachePut(key, kept, now)
         else
             neg = { v: 1, at: now, exp: now + EpMap_TtlNeg(), provider: "trakt", show: showId, fp: fpAddon, neg: true, reason: reason }
             EpMap_CachePut(key, neg, now)
@@ -287,6 +298,10 @@ function EpMap_AddonToProvider(provider as string, metaId as string, imdb as str
             refreshed = EpMap_EnsureCrosswalk(p, metaId, imdb, tmdb, true)
             rst = Str_Of(refreshed.status)
             if rst = "same"
+                key = s.ToStr() + ":" + e.ToStr()
+                if type(refreshed.addonKeys) = "roAssociativeArray" and not refreshed.addonKeys.DoesExist(key)
+                    return { status: "unavailable", s: s, e: e, conf: "", v: "", reason: "no_match" }
+                end if
                 return { status: "same", s: s, e: e, conf: "same", v: "", reason: "" }
             else if rst = "ok"
                 res = Ep_MapAddonToProvider(refreshed.crosswalk, s, e, videoId, title)
@@ -321,6 +336,10 @@ function EpMap_ProviderToAddon(provider as string, metaId as string, imdb as str
             refreshed = EpMap_EnsureCrosswalk(p, metaId, imdb, tmdb, true)
             rst = Str_Of(refreshed.status)
             if rst = "same"
+                key = s.ToStr() + ":" + e.ToStr()
+                if type(refreshed.addonKeys) = "roAssociativeArray" and not refreshed.addonKeys.DoesExist(key)
+                    return { status: "unavailable", s: s, e: e, conf: "", v: "", reason: "no_match" }
+                end if
                 return { status: "same", s: s, e: e, conf: "same", v: "", reason: "" }
             else if rst = "ok"
                 res = Ep_MapProviderToAddon(refreshed.crosswalk, s, e, title)

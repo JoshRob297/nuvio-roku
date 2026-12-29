@@ -287,6 +287,53 @@ sub main()
     check("skip log formato", m.dbgBuf.Count() > 0, true)
     contains("skip log texto", m.dbgBuf[0], "epmap trakt skip reason=offline")
 
+    ' Integracion: cache hit conserva v2se y revTitleIdx; force refresh fallido persiste at con alias m.stCache
+    TM_Reset()
+    nowI = EpMap_Now()
+    EpMap_SaveAddonMeta({ id: "tt700", imdb: "tt700", kind: "series", videos: [
+        { id: "kitsu:700:1", season: 1, episode: 1, name: "Dawn", released: "" }
+        { id: "kitsu:700:2", season: 2, episode: 1, name: "Eclipse", released: "" }
+    ] }, nowI)
+    m.traktReply = { code: 200, json: [{ number: 1, episodes: [
+        { season: 1, number: 1, title: "Dawn" }
+        { season: 1, number: 2, title: "Eclipse" }
+    ] }] }
+    rCold = EpMap_AddonToProvider("trakt", "tt700", "tt700", "", 2, 1, "", "")
+    check("integ cold mapea", rCold.e, 2)
+    check("integ cold 1 http", m.traktCalls.Count(), 1)
+    ' Cache hit con videoId (s/e desfasado resuelto por v2se) y reverso por titulo unico
+    rHitVid = EpMap_AddonToProvider("trakt", "tt700", "tt700", "", 9, 9, "kitsu:700:2", "")
+    check("integ cache hit v2se status", rHitVid.status, "mapped")
+    check("integ cache hit v2se e", rHitVid.e, 2)
+    check("integ cache hit v2se 0 http", m.traktCalls.Count(), 1)
+    rHitRevTitle = EpMap_ProviderToAddon("trakt", "tt700", "tt700", "", 9, 9, "Eclipse")
+    check("integ cache hit revTitle status", rHitRevTitle.status, "mapped")
+    check("integ cache hit revTitle s", rHitRevTitle.s, 2)
+    check("integ cache hit revTitle v", rHitRevTitle.v, "kitsu:700:2")
+    check("integ cache hit revTitle 0 http", m.traktCalls.Count(), 1)
+    ' Simula St_ReadFile con referencia compartida (como m.stCache en Store.brs)
+    m.aliasRead = true
+    ck700 = Ep_CacheKey("trakt", "tt700", Ep_Fingerprint(EpMap_AddonEntries("tt700", "", "", false)))
+    m.files["epmap_cache"].items[ck700].at = nowI - 120
+    m.epmapUnpack = invalid
+    writesBefore = m.fileWrites
+    m.traktReply = { code: 0, json: invalid }
+    rFailForce = EpMap_AddonToProvider("trakt", "tt700", "tt700", "", 2, 9, "", "")
+    check("integ force fallido unavailable", rFailForce.status, "unavailable")
+    check("integ force fallido persiste at con alias", m.fileWrites > writesBefore, true)
+    check("integ force fallido conserva positivo", Bool_Of(m.files["epmap_cache"].items[ck700].neg, false), false)
+    check("integ force fallido actualiza at", ToInt(m.files["epmap_cache"].items[ck700].at, 0) >= nowI, true)
+    m.aliasRead = false
+
+    ' Integracion: poda con keepKey conserva el recien escrito aun con empate de timestamp
+    TM_Reset()
+    sameNow = 5000
+    for i = 1 to 17
+        id = "tt8" + i.ToStr()
+        EpMap_SaveAddonMeta({ id: id, imdb: id, kind: "series", videos: TM_Videos([1], id) }, sameNow)
+    end for
+    check("poda empate conserva recien escrito", type(EpMap_AddonRecord("tt817", "", "", false, sameNow + 1)), "roAssociativeArray")
+
     finish()
 end sub
 
@@ -305,6 +352,8 @@ sub TM_Reset()
     m.perfProfile = "low"
     m.dbgBuf = []
     m.epNormCache = {}
+    m.epmapUnpack = invalid
+    m.aliasRead = false
 end sub
 
 function TM_LongText(n as integer) as string
@@ -331,6 +380,7 @@ function St_ReadFile(name as string) as dynamic
     if not m.files.DoesExist(name) then return invalid
     raw = m.files[name]
     if raw = invalid or IsStr(raw) then return raw
+    if Bool_Of(m.aliasRead, false) then return raw
     return ParseJson(FormatJson(raw))
 end function
 

@@ -207,7 +207,7 @@ function EpMap_FindEpisodes(cache as object, metaId as string, imdb as string, t
 end function
 
 ' Poda episodes_cache: expirados, tope 16 y ~200KB. Devuelve true si cambio.
-function EpMap_PruneEpisodes(cache as object, now as integer) as boolean
+function EpMap_PruneEpisodes(cache as object, now as integer, keepKey = "" as string) as boolean
     if type(cache) <> "roAssociativeArray" then return false
     changed = false
     if type(cache.items) <> "roAssociativeArray"
@@ -235,14 +235,14 @@ function EpMap_PruneEpisodes(cache as object, now as integer) as boolean
     cache.order = clean.order
     if clean.changed then changed = true
     while items.Count() > EpMap_MaxShows()
-        victim = EpMap_OldestKey(items, "")
+        victim = EpMap_OldestKey(items, keepKey)
         if victim = "" then exit while
         items.Delete(victim)
         EpMap_OrderRemove(cache.order, victim)
         changed = true
     end while
     while items.Count() > 1 and EpMap_JsonBytes(cache) > EpMap_MaxEpisodesBytes()
-        victim = EpMap_OldestKey(items, "")
+        victim = EpMap_OldestKey(items, keepKey)
         if victim = "" then exit while
         items.Delete(victim)
         EpMap_OrderRemove(cache.order, victim)
@@ -319,7 +319,7 @@ function EpMap_SaveAddonMeta(meta as dynamic, now = 0 as integer) as boolean
     cache.items[key] = item
     EpMap_OrderRemove(cache.order, key)
     cache.order.Push(key)
-    EpMap_PruneEpisodes(cache, now)
+    EpMap_PruneEpisodes(cache, now, key)
     EpMap_EpisodesSave(cache)
     return true
 end function
@@ -381,7 +381,7 @@ function EpMap_CacheGet(key as string, now as integer) as dynamic
     return item
 end function
 
-function EpMap_PruneMaps(cache as object, now as integer) as boolean
+function EpMap_PruneMaps(cache as object, now as integer, keepKey = "" as string) as boolean
     if type(cache) <> "roAssociativeArray" then return false
     changed = false
     if type(cache.items) <> "roAssociativeArray"
@@ -410,14 +410,14 @@ function EpMap_PruneMaps(cache as object, now as integer) as boolean
     cache.order = clean.order
     if clean.changed then changed = true
     while items.Count() > EpMap_MaxMaps()
-        victim = EpMap_OldestKey(items, "")
+        victim = EpMap_OldestKey(items, keepKey)
         if victim = "" then exit while
         items.Delete(victim)
         EpMap_OrderRemove(cache.order, victim)
         changed = true
     end while
     while items.Count() > 1 and EpMap_JsonBytes(cache) > EpMap_MaxMapsBytes()
-        victim = EpMap_OldestKey(items, "")
+        victim = EpMap_OldestKey(items, keepKey)
         if victim = "" then exit while
         items.Delete(victim)
         EpMap_OrderRemove(cache.order, victim)
@@ -442,7 +442,8 @@ function EpMap_CachePut(key as string, entry as object, now as integer) as boole
     cache.items[key] = entry
     EpMap_OrderRemove(cache.order, key)
     cache.order.Push(key)
-    EpMap_PruneMaps(cache, now)
+    EpMap_PruneMaps(cache, now, key)
     EpMap_MapsSave(cache)
+    m.epmapUnpack = invalid
     return true
 end function

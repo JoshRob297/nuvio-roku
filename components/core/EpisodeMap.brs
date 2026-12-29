@@ -430,6 +430,46 @@ function Ep_UnavailableCrosswalk(reason as string) as object
     return { same: false, unavailable: true, reason: reason, a2p: {}, p2a: {}, stats: Ep_EmptyStats() }
 end function
 
+' Adjunta indices derivados de la lista add-on (se, v2se, revTitleIdx) a un crosswalk.
+' Permite que un crosswalk desempaquetado desde cache resuelva videoId y titulo reverso igual que uno nuevo.
+function Ep_AttachAddonIndex(cw as object, addonEntries as dynamic) as object
+    if type(cw) <> "roAssociativeArray" then return cw
+    cw.se = {}
+    cw.v2se = {}
+    cw.revTitleIdx = {}
+    if type(addonEntries) <> "roArray" then return cw
+    addonTitleCount = {}
+    addonTitleFirst = {}
+    for each ae in addonEntries
+        if type(ae) = "roAssociativeArray"
+            s = ToInt(ae.s, -1)
+            e = ToInt(ae.e, -1)
+            if s > 0 and e > 0
+                key = s.ToStr() + ":" + e.ToStr()
+                cw.se[key] = true
+                v = Str_Of(ae.v)
+                if v <> "" and not cw.v2se.DoesExist(v) then cw.v2se[v] = key
+                t = Str_Of(ae.t)
+                if Ep_TitleUseful(t)
+                    if addonTitleCount.DoesExist(t)
+                        addonTitleCount[t] = ToInt(addonTitleCount[t], 0) + 1
+                    else
+                        addonTitleCount[t] = 1
+                        addonTitleFirst[t] = ae
+                    end if
+                end if
+            end if
+        end if
+    end for
+    for each t in addonTitleCount
+        if ToInt(addonTitleCount[t], 0) = 1
+            ae0 = addonTitleFirst[t]
+            cw.revTitleIdx[t] = [ToInt(ae0.s, 0), ToInt(ae0.e, 0), Str_Of(ae0.v)]
+        end if
+    end for
+    return cw
+end function
+
 ' Construye el mapa bidireccional una vez. a2p[key]=[ps,pe,confCode]; p2a[key]=[s,e,confCode,v?].
 function Ep_BuildCrosswalk(addonEntries as dynamic, providerEntries as dynamic, preferSameNumber = false as boolean) as object
     if type(addonEntries) <> "roArray" or type(providerEntries) <> "roArray" then return Ep_UnavailableCrosswalk("empty")
@@ -440,27 +480,7 @@ function Ep_BuildCrosswalk(addonEntries as dynamic, providerEntries as dynamic, 
 
     cw = { same: false, unavailable: false, reason: "", a2p: {}, p2a: {}, stats: Ep_EmptyStats(), se: {}, v2se: {}, titleIdx: {}, revTitleIdx: {} }
     cw.stats.n = addon.Count()
-    addonTitleCount = {}
-    addonTitleFirst = {}
-    for each ae in addon
-        key = ae.s.ToStr() + ":" + ae.e.ToStr()
-        cw.se[key] = true
-        if ae.v <> "" and not cw.v2se.DoesExist(ae.v) then cw.v2se[ae.v] = key
-        if Ep_TitleUseful(ae.t)
-            if addonTitleCount.DoesExist(ae.t)
-                addonTitleCount[ae.t] = ToInt(addonTitleCount[ae.t], 0) + 1
-            else
-                addonTitleCount[ae.t] = 1
-                addonTitleFirst[ae.t] = ae
-            end if
-        end if
-    end for
-    for each t in addonTitleCount
-        if ToInt(addonTitleCount[t], 0) = 1
-            ae0 = addonTitleFirst[t]
-            cw.revTitleIdx[t] = [ae0.s, ae0.e, ae0.v]
-        end if
-    end for
+    Ep_AttachAddonIndex(cw, addon)
 
     if Ep_SameStructure(addon, provider)
         cw.same = true
