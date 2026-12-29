@@ -1392,5 +1392,6 @@
  "Subt\u00edtulos integrados con ajuste (experimental)": "Legendas integradas com ajuste (experimental)",
  "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Mostra as legendas de texto integradas no estilo do app para ajust\u00e1-las com \u00b10,1 s, \u00b10,5 s e Sincronizar linha. Se a faixa for de imagem ou o arquivo n\u00e3o puder ser lido em partes, usa a legenda nativa do Roku.",
  "Integrado (ajustable)": "Integrada (ajust\u00e1vel)",
- "Integrado (nativo)": "Integrada (nativa)"
+ "Integrado (nativo)": "Integrada (nativa)",
+ "Olvidar preferencias de este t\u00edtulo": "Esquecer prefer\u00eancias deste t\u00edtulo"
 }

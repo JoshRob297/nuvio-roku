@@ -71,7 +71,14 @@ sub init()
     m.applied = -1
     m.appliedClock = CreateObject("roTimespan")
     m.userAudio = ""
+    m.userAudioChosen = false
     m.audioFixes = 0
+    m.prefVideoKey = ""
+    m.subPref = invalid
+    m.audioPref = invalid
+    m.subPrefDone = false
+    m.audioRestoreDone = false
+    m.subsLoadedPending = false
     m.resumeAt = 0
     m.resumeDone = true
 
@@ -126,6 +133,7 @@ sub onActive()
         m.panel.setFocus(false)
         m.top.setFocus(true)
         Screen_Apply(m.video, Screen_Mode("player"), false)
+        Player_TryRestore()
     else
         m.hideTimer.control = "stop"
         m.pauseTimer.control = "stop"
@@ -159,7 +167,15 @@ sub onInfo()
     m.subGroupLang = ""
     m.subGroupsCache = invalid
     m.userAudio = ""
+    m.userAudioChosen = false
     m.audioFixes = 0
+    m.prefVideoKey = Str_Of(info.videoKey)
+    if m.prefVideoKey = "" then m.prefVideoKey = Str_Of(info.videoId)
+    m.subPref = Tp_NormalizeSubPref(info.subPref)
+    m.audioPref = Tp_NormalizeAudioPref(info.audioPref)
+    m.subPrefDone = false
+    m.audioRestoreDone = false
+    m.subsLoadedPending = false
     m.applied = -1
     m.resumeAt = ToInt(info.resumeAt, 0)
     m.resumeDone = m.resumeAt <= 0
@@ -510,6 +526,24 @@ sub applyAudioPreference()
     if info = invalid then return
     tracks = m.video.availableAudioTracks
     if type(tracks) <> "roArray" or tracks.Count() = 0 then return
+    if Bool_Of(m.userAudioChosen, false)
+        m.audioApplied = true
+        return
+    end if
+    if m.audioPref <> invalid and not Bool_Of(m.audioRestoreDone, false)
+        res = Tp_AudioRestoreAction(m.audioPref, tracks, { manualChosen: m.userAudioChosen, done: false })
+        m.audioRestoreDone = true
+        if Str_Of(res.action) = "select"
+            idx = ToInt(res.index, -1)
+            if idx >= 0 and idx < tracks.Count() and Audio_Playable(tracks[idx])
+                m.audioApplied = true
+                Audio_Pick(tracks[idx])
+                Dbg_Log("track pref audio restore reason=" + Str_Of(res.reason) + " index=" + idx.ToStr())
+                return
+            end if
+        end if
+        Dbg_Log("track pref audio restore fallback=auto reason=" + Str_Of(res.reason))
+    end if
     m.audioApplied = true
     original = Str_Of(info.originalLang)
     for each code in [Str_Of(info.audioLang), Str_Of(info.audioLang2)]
@@ -601,6 +635,100 @@ sub onResumeOverride()
     if Str_Of(ov.subUrl) <> ""
         m.pinnedSubUrl = Str_Of(ov.subUrl)
         m.subsApplied = false
+    end if
+end sub
+
+function Player_PrefKey() as string
+    if Str_Of(m.prefVideoKey) <> "" then return Str_Of(m.prefVideoKey)
+    info = m.top.info
+    if info = invalid then return ""
+    return Str_Of(info.videoKey)
+end function
+
+function Player_HasTrackPrefs() as boolean
+    return m.subPref <> invalid or m.audioPref <> invalid
+end function
+
+sub Player_SavePref(kind as string, pref as dynamic)
+    if type(pref) <> "roAssociativeArray" then return
+    if kind = "subtitle" then m.subPref = pref else m.audioPref = pref
+    m.top.trackPref = { op: "save", kind: kind, videoKey: Player_PrefKey(), pref: pref }
+end sub
+
+sub Player_ManualAudio(trackId as string)
+    if m.video = invalid then return
+    m.userAudioChosen = true
+    m.audioRestoreDone = true
+    m.audioApplied = true
+    m.audioFixes = 0
+    m.userAudio = trackId
+    if m.video.audioTrack <> trackId then m.video.audioTrack = trackId
+    tracks = m.video.availableAudioTracks
+    if type(tracks) = "roArray"
+        for i = 0 to tracks.Count() - 1
+            if Str_Of(tracks[i].Track) = trackId
+                pref = Tp_AudioPrefFromTrack(tracks[i], i)
+                if pref <> invalid then Player_SavePref("audio", pref)
+                exit for
+            end if
+        end for
+    end if
+end sub
+
+function Player_SubPrefForUrl(url as string) as dynamic
+    if m.video = invalid then return invalid
+    collected = Player_CollectSubs(m.video.availableSubtitleTracks, m.top.extraSubs, m.top.info, "")
+    embMode = ""
+    for each item in collected
+        if type(item) = "roAssociativeArray"
+            isMatch = (Str_Of(item.url) = url and Str_Of(item.sourceType) = "internal") or (Str_Of(item.trackName) = url and Str_Of(item.sourceType) = "internal")
+            if isMatch
+                embMode = Ex_SubPrefEmbMode(url)
+                exit for
+            end if
+        end if
+    end for
+    pref = Tp_SubPrefFromSelected(collected, url, embMode)
+    if pref = invalid and Left(LCase(Str_Of(url).Trim()), 4) = "http" then pref = Tp_SubPrefFromSelected([], url, "")
+    return pref
+end function
+
+sub Player_ManualSubOff()
+    m.userSubChosen = true
+    m.subPrefDone = true
+    m.subsApplied = true
+    m.subsMatchedPref = true
+    m.subsMatchedPrimary = true
+    Player_SavePref("subtitle", Tp_SubPrefOff())
+    Ex_SubSelect("")
+end sub
+
+sub Player_ManualSub(url as string)
+    m.userSubChosen = true
+    m.subPrefDone = true
+    m.subsApplied = true
+    m.subsMatchedPref = true
+    m.subsMatchedPrimary = true
+    pref = Player_SubPrefForUrl(url)
+    if pref <> invalid then Player_SavePref("subtitle", pref)
+    Ex_SubSelect(url)
+end sub
+
+sub Player_ForgetTrackPrefs()
+    m.subPref = invalid
+    m.audioPref = invalid
+    m.subPrefDone = true
+    m.audioRestoreDone = true
+    m.userSubChosen = true
+    m.userAudioChosen = true
+    m.top.trackPref = { op: "forget", kind: "", videoKey: Player_PrefKey() }
+end sub
+
+sub Player_TryRestore()
+    if not m.top.active then return
+    if m.video = invalid or m.top.info = invalid then return
+    if not Bool_Of(m.userSubChosen, false) and not Bool_Of(m.subsApplied, false)
+        applySubtitlePreference()
     end if
 end sub
 
@@ -804,6 +932,17 @@ sub Player_SortTracksInGroup(tracks as object)
     end for
 end sub
 
+sub onExtraSubsLoaded()
+    if not m.top.active then return
+    if not Bool_Of(m.started, false)
+        m.subsLoadedPending = true
+        return
+    end if
+    if not Bool_Of(m.userSubChosen, false) and not Bool_Of(m.subsApplied, false)
+        applySubtitlePreference()
+    end if
+end sub
+
 sub onExtraSubs()
     m.subGroupsCache = invalid
     if not m.top.active then return
@@ -835,13 +974,14 @@ sub applySubtitlePreference_Run()
     allExtra = m.top.extraSubs
     hasAny = (type(allInternal) = "roArray" and allInternal.Count() > 0) or (type(allExtra) = "roArray" and allExtra.Count() > 0)
     if not hasAny then return
-    m.subsApplied = true
     items = Player_CollectSubs(allInternal, allExtra, info, currentActiveSubUrl())
     pinnedUrl = Str_Of(m.pinnedSubUrl)
     if pinnedUrl = "" and Left(Str_Of(info.subLang), 4) = "url:" then pinnedUrl = Mid(Str_Of(info.subLang), 5)
     if pinnedUrl <> ""
         for each t in items
             if t.url = pinnedUrl or Str_Of(t.trackName) = pinnedUrl
+                m.subsApplied = true
+                m.subPrefDone = true
                 m.subsMatchedPref = true
                 m.subsMatchedPrimary = true
                 selectSubtitle(t.url)
@@ -849,6 +989,42 @@ sub applySubtitlePreference_Run()
             end if
         end for
     end if
+    if m.subPref <> invalid and not Bool_Of(m.subPrefDone, false)
+        action = Tp_SubRestoreAction(m.subPref, items, {
+            manualChosen: Bool_Of(m.userSubChosen, false)
+            done: Bool_Of(m.subPrefDone, false)
+            internalReady: type(allInternal) = "roArray" and (allInternal.Count() > 0 or Bool_Of(m.started, false))
+            extraLoaded: Bool_Of(m.top.extraSubsLoaded, false)
+            tracksReady: true
+        })
+        act = Str_Of(action.action)
+        if act = "skip" then return
+        if act = "wait" then return
+        if act = "off"
+            m.subPrefDone = true
+            m.subsApplied = true
+            m.subsMatchedPref = true
+            m.subsMatchedPrimary = true
+            Dbg_Log("track pref sub restore type=off")
+            Ex_SubSelect("")
+            return
+        end if
+        if act = "select"
+            m.subPrefDone = true
+            m.subsApplied = true
+            m.subsMatchedPref = true
+            m.subsMatchedPrimary = true
+            matchedUrl = Str_Of(action.url)
+            Dbg_Log("track pref sub restore type=" + Str_Of(action.type) + " reason=" + Str_Of(action.reason))
+            if matchedUrl <> "" then selectSubtitle(matchedUrl)
+            return
+        end if
+        if act = "fallback"
+            m.subPrefDone = true
+            Dbg_Log("track pref sub restore type=" + Str_Of(action.type) + " fallback=auto reason=" + Str_Of(action.reason))
+        end if
+    end if
+    m.subsApplied = true
     first = LCase(Str_Of(info.subLang))
     second = LCase(Str_Of(info.subLang2))
     if Bool_Of(info.forcedSubs, false)
@@ -1020,6 +1196,10 @@ sub onState_Run()
         end if
     end if
     if state = "playing"
+        if Bool_Of(m.subsLoadedPending, false) or not Bool_Of(m.subsApplied, false)
+            m.subsLoadedPending = false
+            Player_TryRestore()
+        end if
         if m.pauseScreen <> invalid then m.pauseScreen.visible = false
         if m.pauseTimer <> invalid then m.pauseTimer.control = "stop"
         restartHide()
@@ -1234,6 +1414,10 @@ sub openSubs(focusLang = "" as string, fallbackFocus = -1 as integer)
     values.Push("timing:")
     items.Push({ id: "2", label: L("Estilo de subtítulos"), chevron: true })
     values.Push("style:")
+    if Player_HasTrackPrefs()
+        items.Push({ id: values.Count().ToStr(), label: L("Olvidar preferencias de este título"), chevron: true })
+        values.Push("forgetPrefs:")
+    end if
     focus = 0
     for each grp in groups
         if grp.active and focusLang = "" then focus = items.Count()
@@ -1524,8 +1708,11 @@ sub choosePanel(index as integer)
     value = m.panelValues[index]
     if m.panelKind = "subs"
         if value = "off:"
-            m.userSubChosen = true
-            Ex_SubSelect("")
+            Player_ManualSubOff()
+            closePanel()
+            return
+        else if value = "forgetPrefs:"
+            Player_ForgetTrackPrefs()
             closePanel()
             return
         else if value = "timing:"
@@ -1575,12 +1762,18 @@ sub choosePanel(index as integer)
             end if
         end if
     else if m.panelKind = "subsLang"
-        m.userSubChosen = true
         if Left(value, 6) = "track:"
-            Ex_SubSelect(Mid(value, 7))
+            Player_ManualSub(Mid(value, 7))
         else if Left(value, 7) = "reload:" and Ex_UseCustom(Mid(value, 8))
-            Ex_SubSelect(Mid(value, 8))
+            Player_ManualSub(Mid(value, 8))
         else if Left(value, 7) = "reload:"
+            m.userSubChosen = true
+            m.subPrefDone = true
+            m.subsApplied = true
+            m.subsMatchedPref = true
+            m.subsMatchedPrimary = true
+            pref = Player_SubPrefForUrl(Mid(value, 8))
+            if pref <> invalid then Player_SavePref("subtitle", pref)
             m.panel.visible = false
             m.panel.setFocus(false)
             m.top.setFocus(true)
@@ -1594,10 +1787,7 @@ sub choosePanel(index as integer)
         else if value = "alt:"
             m.top.event = { type: "altAudio", position: Int(settledPosition()) }
         else if value <> ""
-            m.userAudio = value
-            m.audioFixes = 0
-            m.audioApplied = true
-            m.video.audioTrack = value
+            Player_ManualAudio(value)
         end if
     else if m.panelKind = "sources"
         if value <> "" and index <> m.top.sourceIndex

@@ -26,6 +26,7 @@ function Player_Ensure() as dynamic
         return invalid
     end if
     node.observeField("event", "onPlayerEventShell")
+    node.observeField("trackPref", "onPlayerTrackPref")
     video = node.video
     if video = invalid
         Router_Detach(node)
@@ -97,6 +98,7 @@ sub Player_Unload()
     if node <> invalid
         try
             node.unobserveField("event")
+            node.unobserveField("trackPref")
             if node.hasField("active") then node.active = false
             if node.hasField("visible") then node.visible = false
         catch e
@@ -1027,9 +1029,13 @@ sub onSubsLoaded(event as object)
         subs = task.subs
         if subs <> invalid and (subs.Count() > 0 or m.ctx.subs = invalid) then m.ctx.subs = subs
         if better then m.ctx.subsBetter = true
-        if Player_IsOpen() then m.player.extraSubs = currentExternalSubs()
+        if Player_IsOpen()
+            m.player.extraSubs = currentExternalSubs()
+            m.player.extraSubsLoaded = true
+        end if
     end if
     if not held then return
+    if Player_IsOpen() then m.player.extraSubsLoaded = true
     m.subtitleTask = invalid
     late = "no"
     if Player_IsOpen() and Bool_Of(m.ctx.subsWaited, false) then late = "si"
@@ -1454,6 +1460,7 @@ sub Subs_ForStream(s as object)
     task.control = "RUN"
     m.subtitleTask = task
     m.ctx.subsWaited = false
+    if Player_IsOpen() then m.player.extraSubsLoaded = false
 end sub
 
 sub onSubsWait()
@@ -1486,6 +1493,11 @@ sub showPlayer(index as integer)
         streamUrl = Str_Of(ps.url)
         streamHeaders = Stream_Heads(ps, streamUrl)
     end if
+    trackKey = Player_TrackKey()
+    prefMap = St_TrackPrefsMap()
+    subPref = Tp_GetPref(prefMap, trackKey, "subtitle")
+    audioPref = Tp_GetPref(prefMap, trackKey, "audio")
+    subsLoaded = m.subtitleTask = invalid
     m.player.info = {
         title: title
         logo: Logo_Local(m.ctx.logo)
@@ -1500,6 +1512,9 @@ sub showPlayer(index as integer)
         forcedSubs: Bool_Of(St_Pref("forcedSubs"), false)
         originalLang: Str_Of(m.ctx.originalLang)
         videoId: Str_Of(m.ctx.videoId)
+        videoKey: trackKey
+        subPref: subPref
+        audioPref: audioPref
         uiLang: Lang_UiCode()
         subDelayMs: St_SubDelay(Str_Of(m.ctx.videoId))
         subDelayKey: St_SubDelayKey(Str_Of(m.ctx.videoId))
@@ -1525,6 +1540,7 @@ sub showPlayer(index as integer)
         badges: Player_Badges()
         subStyle: { size: Str_Of(St_Pref("subSize")), color: Str_Of(St_Pref("subColor")), bg: Str_Of(St_Pref("subBg")), bold: Bool_Of(St_Pref("subBold"), false), edge: Str_Of(St_Pref("subEdge")), offset: ToInt(St_Pref("subOffset"), 0) }
     }
+    m.player.extraSubsLoaded = subsLoaded
     Extras_Start()
     m.player.sources = sourceLabels()
     m.player.sourceCards = sourceCards()
@@ -1546,6 +1562,11 @@ function Player_Badges() as object
     s = m.ctx.playingStream
     if type(s) = "roAssociativeArray" and type(s.badges) = "roArray" then return s.badges
     return []
+end function
+
+function Player_TrackKey() as string
+    if m.ctx = invalid then return ""
+    return Tp_VideoKey(Str_Of(m.ctx.kind), Str_Of(m.ctx.videoId), Str_Of(m.ctx.metaId), ToInt(m.ctx.epSeason, -1), ToInt(m.ctx.epEpisode, -1))
 end function
 
 function Logo_Local(url as string) as string
@@ -1819,6 +1840,31 @@ sub rememberStream()
         St_SaveLink("v:" + m.ctx.videoId, { stream: { url: s.url, headers: s.headers, name: s.name, desc: s.desc, addon: s.addon, logo: s.logo, binge: s.binge, chips: s.chips, badges: [], label: s.label, order: -1, debrid: s.debrid } })
     end if
     if Str_Of(s.binge) <> "" and isSeries() then St_SaveLink("b:" + m.ctx.metaId, { binge: s.binge })
+end sub
+
+sub onPlayerTrackPref()
+    if m.player = invalid then return
+    req = m.player.trackPref
+    if type(req) <> "roAssociativeArray" then return
+    op = Str_Of(req.op)
+    key = Str_Of(req.videoKey).Trim()
+    if key = "" then key = Player_TrackKey()
+    if key = "" then return
+    if op = "forget"
+        St_ForgetTrackPref(key, Str_Of(req.kind))
+        Dbg_Log("track pref forget")
+    else if op = "save"
+        kind = Str_Of(req.kind)
+        pref = req.pref
+        if type(pref) = "roAssociativeArray" and Bool_Of(pref.manual, true)
+            kindLog = "subtitle"
+            if LCase(kind) = "audio" then kindLog = "audio"
+            typeLog = Str_Of(pref.type)
+            if typeLog = "" and kindLog = "audio" then typeLog = "audio"
+            St_SaveTrackPref(key, kind, pref, true)
+            Dbg_Log("track pref save kind=" + kindLog + " type=" + typeLog)
+        end if
+    end if
 end sub
 
 sub onPlayerEvent()

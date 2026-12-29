@@ -1392,5 +1392,6 @@
  "Subt\u00edtulos integrados con ajuste (experimental)": "Wbudowane napisy z regulacj\u0105 synchronizacji (eksperymentalne)",
  "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Pokazuje wbudowane napisy tekstowe w stylu aplikacji, aby mo\u017cna je by\u0142o regulowa\u0107 za pomoc\u0105 \u00b10,1 s, \u00b10,5 s i Synchronizuj lini\u0119. Je\u015bli \u015bcie\u017cka jest obrazkowa lub pliku nie mo\u017cna odczyta\u0107 fragmentami, u\u017cywa natywnego napisu Roku.",
  "Integrado (ajustable)": "Wbudowane (regulowane)",
- "Integrado (nativo)": "Wbudowane (natywne)"
+ "Integrado (nativo)": "Wbudowane (natywne)",
+ "Olvidar preferencias de este t\u00edtulo": "Zapomnij preferencje dla tego tytu\u0142u"
 }

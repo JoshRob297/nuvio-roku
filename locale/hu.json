@@ -1392,5 +1392,6 @@
  "Subt\u00edtulos integrados con ajuste (experimental)": "Be\u00e9p\u00edtett feliratok id\u0151z\u00edt\u00e9s-be\u00e1ll\u00edt\u00e1ssal (k\u00eds\u00e9rleti)",
  "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Az alkalmaz\u00e1s st\u00edlus\u00e1ban jelen\u00edti meg a be\u00e9p\u00edtett sz\u00f6veges feliratokat, hogy \u00b10,1 s, \u00b10,5 s \u00e9s Sor szinkroniz\u00e1l\u00e1sa gombokkal \u00e1ll\u00edthasd. Ha a s\u00e1v k\u00e9pes vagy a f\u00e1jl nem olvashat\u00f3 r\u00e9szenk\u00e9nt, a Roku nat\u00edv felirat\u00e1t haszn\u00e1lja.",
  "Integrado (ajustable)": "Be\u00e9p\u00edtett (\u00e1ll\u00edthat\u00f3)",
- "Integrado (nativo)": "Be\u00e9p\u00edtett (nat\u00edv)"
+ "Integrado (nativo)": "Be\u00e9p\u00edtett (nat\u00edv)",
+ "Olvidar preferencias de este t\u00edtulo": "Ennek a c\u00edmnek a be\u00e1ll\u00edt\u00e1sainak elfelejt\u00e9se"
 }

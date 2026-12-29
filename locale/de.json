@@ -1392,5 +1392,6 @@
  "Subt\u00edtulos integrados con ajuste (experimental)": "Eingebettete Untertitel mit Anpassung (experimentell)",
  "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Zeigt eingebettete Textuntertitel im App-Stil an, damit du sie mit \u00b10,1 s, \u00b10,5 s und Zeile synchronisieren anpassen kannst. Ist die Spur bildbasiert oder kann die Datei nicht in Teilen gelesen werden, wird der native Roku-Untertitel verwendet.",
  "Integrado (ajustable)": "Eingebettet (anpassbar)",
- "Integrado (nativo)": "Eingebettet (nativ)"
+ "Integrado (nativo)": "Eingebettet (nativ)",
+ "Olvidar preferencias de este t\u00edtulo": "Einstellungen f\u00fcr diesen Titel vergessen"
 }

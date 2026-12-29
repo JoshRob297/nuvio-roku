@@ -1392,5 +1392,6 @@
  "Subt\u00edtulos integrados con ajuste (experimental)": "Ayarlanabilir dahili altyaz\u0131lar (deneysel)",
  "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Dahili metin altyaz\u0131lar\u0131n\u0131 uygulama stilinde g\u00f6sterir; \u00b10,1 sn, \u00b10,5 sn ve Sat\u0131r\u0131 senkronize et ile ayarlayabilirsin. Par\u00e7a g\u00f6r\u00fcnt\u00fc tabanl\u0131ysa veya dosya par\u00e7al\u0131 okunam\u0131yorsa Roku'nun yerel altyaz\u0131s\u0131n\u0131 kullan\u0131r.",
  "Integrado (ajustable)": "Dahili (ayarlanabilir)",
- "Integrado (nativo)": "Dahili (yerel)"
+ "Integrado (nativo)": "Dahili (yerel)",
+ "Olvidar preferencias de este t\u00edtulo": "Bu ba\u015fl\u0131k i\u00e7in tercihleri unut"
 }

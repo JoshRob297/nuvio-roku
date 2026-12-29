@@ -1392,5 +1392,6 @@
  "Subt\u00edtulos integrados con ajuste (experimental)": "Sous-titres int\u00e9gr\u00e9s avec ajustement (exp\u00e9rimental)",
  "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Affiche les sous-titres texte int\u00e9gr\u00e9s dans le style de l'application pour les ajuster avec \u00b10,1 s, \u00b10,5 s et Synchroniser la ligne. Si la piste est une image ou si le fichier ne peut pas \u00eatre lu par parties, utilise le sous-titre natif de Roku.",
  "Integrado (ajustable)": "Int\u00e9gr\u00e9 (ajustable)",
- "Integrado (nativo)": "Int\u00e9gr\u00e9 (natif)"
+ "Integrado (nativo)": "Int\u00e9gr\u00e9 (natif)",
+ "Olvidar preferencias de este t\u00edtulo": "Oublier les pr\u00e9f\u00e9rences pour ce titre"
 }
