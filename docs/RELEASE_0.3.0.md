@@ -4,13 +4,13 @@ Fecha objetivo: 2026-12-29
 Repo: `JoshRob297/nuvio-roku`
 Base de integracion: `JoshRob297/nuvio-roku-integration` en `4b688b6f`
 Rama de documentacion/release: `JoshRob297/docs-release-docs`
-Nombre de producto: **Nuviro** (provisional, sujeto a confirmacion del owner)
+Nombre de producto: **Nuviro** (confirmado por el owner)
 
-Regla: este documento lo prepara el worker `deepseek-release-docs`; no se hace push, tag, release ni PR desde aqui. Las casillas sin marcar requieren accion del owner o del lead.
+Regla: integrado en `JoshRob297/nuvio-roku-integration` (merge `1b6b58f1`, 0 conflictos); no se hace build final de release, push, tag, release ni PR hasta que el owner entregue sus claves propias y autorice publicar. Las casillas sin marcar requieren accion del owner o del lead.
 
 ## 1. Estado de casillas
 
-- [x] Nombre Nuviro aplicado en `manifest` (`title=Nuviro`), `README.md`, `README.es.md`, `CHANGELOG.md`/`CHANGELOG.es.md`, `package.json` y docs de release. Nota: nombre provisional; si el owner elige otro, ver seccion 7.
+- [x] Nombre **Nuviro** confirmado por el owner y aplicado en `manifest` (`title=Nuviro`), `README.md`, `README.es.md`, `CHANGELOG.md`/`CHANGELOG.es.md`, `package.json` y docs de release (ver seccion 6 como referencia de puntos de branding).
 - [x] Version `0.3.0` en `manifest` (`major_version=0`, `minor_version=3`, `build_version=0`), `package.json` (`0.3.0`) y `package-lock.json` (`0.3.0`).
 - [x] Updater apuntando al repo del fork: `components/tasks/UpdateTask.brs` (`Upd_Repo() = "JoshRob297/nuvio-roku"`, `Upd_ReleasesUrl()`), con tests puros actualizados (`tests/test_update.brs`, 26 verificaciones en `test_update.brs`).
 - [x] `CHANGELOG.md` y `CHANGELOG.es.md` con seccion `## [0.3.0] - 2026-12-29` agrupada (Fases 0-7 y 6D-1), y `0.2.2` upstream como base debajo.
@@ -18,10 +18,10 @@ Regla: este documento lo prepara el worker `deepseek-release-docs`; no se hace p
 - [x] `docs/RELEASE_CONFIG.md` ampliado con guia de claves propias, obtencion, seguridad y politica de overlay propio del fork.
 - [x] CI local sin overlay: `unset NUVIO_CONFIG_FILE; npm run ci` -> exit 0 (ver seccion 3).
 - [x] `components/Config.brs` del repo sigue vacio (478 bytes) y sin secretos; overlay fuera de git.
-- [ ] **Claves propias de Nuviro generadas por el owner** (BLOQUEANTE para release publica): crear apps OAuth propias de Trakt, Simkl y MDBList, y definir `Config_NuvioServer()`/`Config_NuvioWeb()` propios si se habilita cuenta Nuvio. Hoy existe `/home/sistver/.config/nuvio-roku/Config.brs` (778 bytes, 0600) pero **no esta certificado como credenciales propias del fork** (documentacion previa la describe como copia del upstream); no usarlo para el release publico. Ver `docs/RELEASE_CONFIG.md`.
+- [ ] **Claves propias de Nuviro generadas por el owner** (BLOQUEANTE para release publica): el owner confirmo que creara las claves propias de Nuviro y las pasara despues (apps OAuth propias de Trakt, Simkl y MDBList, y `Config_NuvioServer()`/`Config_NuvioWeb()` propios si se habilita cuenta Nuvio). Hoy existe `~/.config/nuvio-roku/Config.brs` (778 bytes, 0600) pero **no esta certificado como credenciales propias del fork** (documentacion previa la describe como copia del upstream); no usarlo para el release publico. Ver `docs/RELEASE_CONFIG.md`.
 - [ ] **Build local final con overlay propio**: ejecutar `npm run package:local` con el overlay certificado del owner y registrar bytes/SHA-256.
 - [ ] **SHA-256 y bytes del zip de release** registrados en notas/reporte (pendiente del build con overlay propio).
-- [ ] **Commit de docs/version/updater** en rama de integracion/main (hecho en rama de trabajo; falta merge/push autorizado).
+- [ ] **Commit de docs/version/updater** en rama de integracion/main (mergeado en `JoshRob297/nuvio-roku-integration` en `1b6b58f1` con 0 conflictos; faltan push y merge/PR a `main` autorizados).
 - [ ] **Tag anotado `v0.3.0`** creado y pusheado al repo del fork (pendiente, no ejecutado por worker).
 - [ ] **Release de GitHub** `v0.3.0` con notas y asset `dist/nuvio-roku.zip` (pendiente, no ejecutado por worker).
 - [ ] **Verificacion de updater/tag tras publicar** (pendiente): confirmar que la API de releases del fork devuelve `v0.3.0`, que `CHANGELOG.md` en el tag contiene `[0.3.0]` y que un build 0.3.0 no se autoanuncia el propio release.
@@ -66,12 +66,12 @@ Resultado en la rama de trabajo (exit 0):
 
 ```bash
 # 1. Revisar sin imprimir valores que el overlay es propio y tiene permisos 0600
-stat -c '%a %s %n' /home/sistver/.config/nuvio-roku/Config.brs
+stat -c '%a %s %n' "$HOME/.config/nuvio-roku/Config.brs"
 git status --short   # components/Config.brs no debe aparecer modificado
 
 # 2. Build local fail-closed con overlay propio
 unset NUVIO_CONFIG_FILE
-export NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs
+export NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs"
 npm run package:local -- --out dist/nuvio-roku.zip
 
 # 3. Registrar integridad y tamano del asset
@@ -156,7 +156,7 @@ git show v0.3.0:components/Config.brs | wc -c   # debe ser 478 bytes (version va
 - El modo `store` (`m.top.store=true`) no aplica a Nuviro (sin edicion de tienda); no se cambio su logica.
 - Los textos internos de la UI y locales aun dicen "Nuvio TV" en algunas cadenas (p. ej. aviso "Nuvio TV se actualizó"); se dejan por compatibilidad con upstream y no afectan la URL del updater.
 
-## 6. Si el owner cambia el nombre (renombre facil)
+## 6. Puntos de branding (referencia si se renombra en el futuro)
 
 Puntos donde esta centralizado el nombre de producto:
 

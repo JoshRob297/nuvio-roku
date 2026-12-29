@@ -23,13 +23,13 @@ Esto permite ejecutar CI, `bsc`, `bslint` y pruebas unitarias sin secretos ni cr
 Ruta recomendada fuera del repositorio (la misma usada por la documentacion y los comandos de build):
 
 ```text
-/home/sistver/.config/nuvio-roku/Config.brs
+~/.config/nuvio-roku/Config.brs
 ```
 
 Buenas practicas:
 
 ```bash
-chmod 600 /home/sistver/.config/nuvio-roku/Config.brs
+chmod 600 "$HOME/.config/nuvio-roku/Config.brs"
 ```
 
 El archivo del repo (`components/Config.brs`, vacio) no se modifica: `tools/package.mjs` sustituye su contenido **solo dentro del zip** cuando se indica `NUVIO_CONFIG_FILE` o `--config`.
@@ -99,20 +99,20 @@ Checklist antes de dar el overlay por bueno para una release publica:
 `tools/package.mjs` soporta sustituir `components/Config.brs` **unicamente dentro del zip generado**, sin modificar el archivo del worktree:
 
 ```bash
-NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local
+NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package:local
 ```
 
 Opciones equivalentes:
 
 ```bash
 # Salida personalizada:
-NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local -- --out dist/nuvio-roku.zip
+NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package:local -- --out dist/nuvio-roku.zip
 
 # Tambien funciona con npm run package (opcional cuando NUVIO_CONFIG_FILE esta definida):
-NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package
+NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package
 
 # Alternativa sin variable de entorno:
-node tools/package.mjs --config /home/sistver/.config/nuvio-roku/Config.brs --require-config
+node tools/package.mjs --config "$HOME/.config/nuvio-roku/Config.brs" --require-config
 ```
 
 ### Comportamiento y validaciones de seguridad
@@ -139,5 +139,5 @@ node tools/package.mjs --config /home/sistver/.config/nuvio-roku/Config.brs --re
 ## Notas para la release 0.3.0
 
 - Ver `docs/RELEASE_0.3.0.md` para el checklist completo y comandos de tag/release.
-- El build local de release queda pendiente hasta que el owner genere el overlay propio de Nuviro; el `Config.brs` local actual no se considera certificado como credenciales propias del fork.
+- El nombre **Nuviro** esta confirmado por el owner; el build local de release queda pendiente hasta que el owner cree y entregue el overlay propio de Nuviro (el `Config.brs` local actual no esta certificado como credenciales propias del fork).
 - Tras el build final, registrar `sha256sum dist/nuvio-roku.zip` y `stat -c%s dist/nuvio-roku.zip` en las notas/reporte de release, sin publicar el overlay.

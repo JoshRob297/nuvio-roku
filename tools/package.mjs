@@ -46,7 +46,7 @@ function loadConfigOverlay(configPath, requireConfig) {
   if (!configPath) {
     if (requireConfig) {
       throw new Error(
-        "Falta NUVIO_CONFIG_FILE (o --config). Ejemplo: NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local"
+        'Falta NUVIO_CONFIG_FILE (o --config). Ejemplo: NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package:local'
       );
     }
     return null;

@@ -4,7 +4,7 @@
 
 Nuviro es un **fork no oficial de Nuvio TV para Roku**, enfocado en rendimiento nativo desde Roku de gama baja hasta Roku potentes. Está basado en [Esmequiinn/NuvioTVSmart-Roku](https://github.com/Esmequiinn/NuvioTVSmart-Roku) y [Nuvio](https://github.com/NuvioMedia).
 
-Versión actual: **0.3.0** (2026-12-29). Repositorio: [JoshRob297/nuvio-roku](https://github.com/JoshRob297/nuvio-roku). "Nuviro" es el nombre de producto provisional de este fork; el repositorio y el paquete siguen llamándose `nuvio-roku`.
+Versión actual: **0.3.0** (2026-12-29). Repositorio: [JoshRob297/nuvio-roku](https://github.com/JoshRob297/nuvio-roku). El nombre del canal es **Nuviro**; el repositorio y el paquete siguen llamándose `nuvio-roku`.
 
 > **Sin afiliación con Nuvio, NuvioMedia ni Roku.** Nuviro es un fork comunitario independiente. No está respaldado ni conectado con el equipo de Nuvio, NuvioMedia ni Roku. Los nombres y logos de Nuvio y Nuvio TV pertenecen a sus dueños. El canal no aloja, guarda ni distribuye contenido: todo viene de addons y servicios que tú configuras.
 >
@@ -85,7 +85,7 @@ El repositorio no incluye claves reales. `components/Config.brs` en git está va
 
 ```bash
 npm ci --ignore-scripts
-NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local
+NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package:local
 ```
 
 La salida es `dist/nuvio-roku.zip` (ignorado por git). `package:local` falla de forma cerrada si `NUVIO_CONFIG_FILE` falta, está vacío o es inválido, y nunca imprime el contenido del overlay. Ver [docs/RELEASE_CONFIG.md](docs/RELEASE_CONFIG.md). Las ediciones IPTV siguen siendo solo sideload: agrega `edition=iptv` (y opcionalmente `lite=1`) a `manifest` antes de empaquetar; nunca las habilites para una edición de tienda.
@@ -95,7 +95,7 @@ La salida es `dist/nuvio-roku.zip` (ignorado por git). `package:local` falla de 
 Los builds públicos de Nuviro deben usar credenciales propias del fork/dueño, no las credenciales del upstream Nuvio. Las claves viven en un overlay local **fuera de git**, por ejemplo:
 
 ```text
-/home/sistver/.config/nuvio-roku/Config.brs
+~/.config/nuvio-roku/Config.brs
 ```
 
 Usa `chmod 600` en ese archivo y pásalo con `NUVIO_CONFIG_FILE` (o `--config`). Nunca lo commitees, nunca pegues valores de claves en logs o issues y mantén vacío `components/Config.brs` del repositorio.
@@ -127,7 +127,7 @@ unset NUVIO_CONFIG_FILE
 npm run ci
 
 # Zip local para sideload con tu overlay propio
-NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local
+NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package:local
 ```
 
 `npm run ci` ejecuta `bsc` (0 errores), el gate `BS1140` (0 errores), `bslint` (0 errores, 27 avisos de estilo preexistentes), validaciones estáticas y todas las suites `brs-node`, y luego arma el zip con el `Config.brs` del repositorio.

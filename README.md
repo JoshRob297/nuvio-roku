@@ -4,7 +4,7 @@
 
 Nuviro is an **unofficial fork of Nuvio TV for Roku**, focused on native performance from low-end Roku devices up to powerful Roku models. It is based on [Esmequiinn/NuvioTVSmart-Roku](https://github.com/Esmequiinn/NuvioTVSmart-Roku) and [Nuvio](https://github.com/NuvioMedia).
 
-Current version: **0.3.0** (2026-12-29). Repository: [JoshRob297/nuvio-roku](https://github.com/JoshRob297/nuvio-roku). "Nuviro" is the working product name for this fork; the repository and package name remain `nuvio-roku`.
+Current version: **0.3.0** (2026-12-29). Repository: [JoshRob297/nuvio-roku](https://github.com/JoshRob297/nuvio-roku). The channel name is **Nuviro**; the repository and package name remain `nuvio-roku`.
 
 > **Not affiliated with Nuvio, NuvioMedia or Roku.** Nuviro is an independent community fork. It is not endorsed by or connected to the Nuvio team, NuvioMedia or Roku. Nuvio and Nuvio TV names and logos belong to their respective owners. The channel does not host, store or distribute any content: everything comes from addons and services you configure yourself.
 >
@@ -85,7 +85,7 @@ The repository does not ship real keys. `components/Config.brs` in git is intent
 
 ```bash
 npm ci --ignore-scripts
-NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local
+NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package:local
 ```
 
 The output is `dist/nuvio-roku.zip` (ignored by git). `package:local` fails closed if `NUVIO_CONFIG_FILE` is missing, empty or invalid, and never prints the overlay contents. See [docs/RELEASE_CONFIG.md](docs/RELEASE_CONFIG.md) for details. IPTV editions remain sideload-only: add `edition=iptv` (and optionally `lite=1`) to `manifest` before packaging; never enable them for a store edition.
@@ -95,7 +95,7 @@ The output is `dist/nuvio-roku.zip` (ignored by git). `package:local` fails clos
 Public Nuviro builds must use credentials owned by the fork/owner, not upstream Nuvio credentials. The keys live in a local overlay **outside git**, for example:
 
 ```text
-/home/sistver/.config/nuvio-roku/Config.brs
+~/.config/nuvio-roku/Config.brs
 ```
 
 Use `chmod 600` on that file and pass it with `NUVIO_CONFIG_FILE` (or `--config`). Never commit it, never paste key values into logs or issues, and keep `components/Config.brs` in the repository empty.
@@ -127,7 +127,7 @@ unset NUVIO_CONFIG_FILE
 npm run ci
 
 # Local sideload zip with your own overlay
-NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local
+NUVIO_CONFIG_FILE="$HOME/.config/nuvio-roku/Config.brs" npm run package:local
 ```
 
 `npm run ci` runs `bsc` (0 errors), the `BS1140` gate (0 errors), `bslint` (0 errors, 27 pre-existing style warnings), static checks and all `brs-node` suites, then builds the repo-config zip.
