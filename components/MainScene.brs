@@ -798,8 +798,8 @@ sub Profile_Reapply()
     old = Str_Of(m.perfProfile)
     m.perfProfile = DP_Apply(m.global)
     m.budget = DP_Budget(m.perfProfile)
-    m.gifsEnabled = m.perfProfile <> "low"
-    m.expandEnabled = Router_CanExpand(m.perfProfile)
+    m.gifsEnabled = (m.perfProfile <> "low") and (m.gifTimer <> invalid)
+    m.expandEnabled = Router_CanExpand(m.perfProfile) and m.global <> invalid and m.global.hasField("expandShift")
     if m.uiWatch <> invalid
         if m.perfProfile = "low"
             m.uiWatch.control = "stop"

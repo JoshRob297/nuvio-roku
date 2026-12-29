@@ -981,10 +981,19 @@ end function
 ' legado/mock. Si el valor parece venir en bytes (> 10 GB equiv) se pasa a KB.
 function Perf_MemoryLimitKb(lim as dynamic) as integer
     if type(lim) = "roAssociativeArray"
-        v = invalid
-        if lim.DoesExist("maxForegroundMemory") then v = lim.maxForegroundMemory
-        if v = invalid and lim.DoesExist("maxRokuManagedHeapMemory") then v = lim.maxRokuManagedHeapMemory
-        return Perf_MemoryLimitKb(v)
+        if lim.DoesExist("maxForegroundMemory")
+            fg = Perf_MemoryLimitKb(lim.maxForegroundMemory)
+            if fg > 0 then return fg
+        end if
+        if lim.DoesExist("maxRokuManagedHeapMemory")
+            return Perf_MemoryLimitKb(lim.maxRokuManagedHeapMemory)
+        end if
+        return 0
+    end if
+    if lim <> invalid and GetInterface(lim, "ifLongInt") <> invalid
+        if lim <= 0 then return 0
+        if lim > 10485760& then return Int(lim / 1024&)
+        return Int(lim)
     end if
     kb = Perf_SafeInt(lim, 0)
     if kb <= 0 then return 0

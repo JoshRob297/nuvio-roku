@@ -174,26 +174,40 @@ function DP_ImageSize(kind as string, profile as dynamic) as string
     return Str_Of(b.backgroundSize)
 end function
 
+' Evaluacion pura de presion de memoria: evita vaciar caches cada 15 s en TVs
+' de baja RAM cuando GetGeneralMemoryLevel() reporta "low" pero el canal aun
+' tiene amplio margen (ej. 14% usado / 145 MB libres en JVC SI32RF).
+function DP_MemTightSpec(memLevel as string, memPct as integer, memAvailKb as integer) as boolean
+    lvl = LCase(Str_Of(memLevel).Trim())
+    if lvl = "critical" then return true
+    if memPct >= 88 then return true
+    if memAvailKb > 0 and memAvailKb < 16384 then return true
+    if lvl = "low"
+        if memPct < 0 and memAvailKb <= 0 then return true
+        if memPct >= 70 then return true
+        if memAvailKb > 0 and memAvailKb < 32768 then return true
+    end if
+    return false
+end function
+
 ' Umbral proactivo de memoria: devuelve true si conviene recortar caches/prefetch
 ' antes de recibir un LowGeneralMemory o un warning de roAppMemoryMonitor.
 function DP_MemTightLive() as boolean
+    lvl = ""
+    pct = -1
+    avail = 0
     try
         di = CreateObject("roDeviceInfo")
-        if di <> invalid
-            lvl = LCase(Str_Of(di.GetGeneralMemoryLevel()))
-            if lvl = "low" or lvl = "critical" then return true
-        end if
+        if di <> invalid then lvl = LCase(Str_Of(di.GetGeneralMemoryLevel()))
     catch e
     end try
     try
         mon = CreateObject("roAppMemoryMonitor")
         if mon <> invalid
             pct = Perf_SafeInt(mon.GetMemoryLimitPercent(), -1)
-            if pct >= 88 then return true
             avail = Perf_SafeInt(mon.GetChannelAvailableMemory(), 0)
-            if avail > 0 and avail < 8192 then return true
         end if
     catch e
     end try
-    return false
+    return DP_MemTightSpec(lvl, pct, avail)
 end function

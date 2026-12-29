@@ -42,6 +42,17 @@ sub main()
     check("memlimit AA vacio", Perf_MemoryLimitKb({}), 0)
     check("memlimit AA campo vacio", Perf_MemoryLimitKb({ maxForegroundMemory: "" }), 0)
     check("memlimit AA fallback heap", Perf_MemoryLimitKb({ maxRokuManagedHeapMemory: 180000 }), 180000)
+    check("memlimit AA fg vacio cae a heap", Perf_MemoryLimitKb({ maxForegroundMemory: "", maxRokuManagedHeapMemory: 180000 }), 180000)
+
+    ' ---- Presion proactiva de memoria (DP_MemTightSpec) ----
+    check("memtight jvc low pero canal sano", DP_MemTightSpec("low", 14, 145636), false)
+    check("memtight low sin metricas canal -> fail-closed", DP_MemTightSpec("low", -1, 0), true)
+    check("memtight low con pct alto", DP_MemTightSpec("low", 72, 40000), true)
+    check("memtight low con avail bajo", DP_MemTightSpec("low", 50, 24000), true)
+    check("memtight critical siempre", DP_MemTightSpec("critical", 10, 150000), true)
+    check("memtight normal pct >= 88", DP_MemTightSpec("normal", 88, 50000), true)
+    check("memtight normal avail < 16MB", DP_MemTightSpec("normal", 40, 12000), true)
+    check("memtight normal sano", DP_MemTightSpec("normal", 40, 90000), false)
 
     ' ---- Codecs fail-closed: CanDecodeVideo/CanDecodeAudio ----
     check("decode result invalid", Device_CanResult(invalid), false)

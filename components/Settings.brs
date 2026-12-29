@@ -688,6 +688,8 @@ sub onSettingsEvent()
         refreshSettings()
     else if row = "perfMode"
         Perf_SetMode(Set_Cycle(["auto", "light", "normal"], Perf_Mode()))
+        m.setDevice = invalid
+        Profile_Reapply()
         refreshSettings()
     else if row = "perfProfile"
         Perf_SetProfileOverride(Set_Cycle(["auto", "low", "mid", "high"], Perf_ProfileOverride()))
