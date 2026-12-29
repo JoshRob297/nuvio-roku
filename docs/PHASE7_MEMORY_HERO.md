@@ -3,7 +3,7 @@
 - **Fecha:** 2026-12-29
 - **Rama:** `JoshRob297/perf-hero-memory` (worktree `/home/sistver/orca/workspaces/nuvio-roku/medusa`)
 - **Base:** `97a8922f` (`JoshRob297/nuvio-roku-integration`, con 5A/5B/5C/6A/6B/5C-2/6C/6D/6E)
-- **Commits:** `73f1582a` (clamp de texturas Hero/backdrops y resolucion de fondo), `938bed7b` (liberacion de arte oculto, caches y tareas), documentos en el commit siguiente.
+- **Commits:** `73f1582a` (clamp de texturas Hero/backdrops y resolucion de fondo), `938bed7b` (liberacion de arte oculto, caches y tareas), `6e93545c` (dejar terminar scrobble stop al cerrar player), documentacion en commits posteriores.
 - **Alcance:** diagnostico, clamp de texturas grandes, limpieza de retenciones en cierre de Details/Player y en `onMemWarning`, pruebas `brs-node`. Sin TV fisica, sin instalacion, sin push/PR.
 
 ## 1. Evidencia real (JVC SI32RF, build 5A+5B, 2 h 31 min)
@@ -105,7 +105,7 @@ Comando: `unset NUVIO_CONFIG_FILE; npm run ci` en `JoshRob297/perf-hero-memory` 
   - `grafo scripts`: 54 XML, `UtilPure` sin dependencias, `UtilApp` con I18n+UtilPure, sin BS1140 ignorado.
   - `fase 3A estatico`: 0 `<Video>` XML, 0 `uiAct`, 0 `Flush` fuera de `Store.brs`.
   - `fase 3B estatico`: `MainScene.xml` 16 scripts (<=16), 0 `storeFiles`/`storeIndexReady`, i18n particionado.
-  - `empaquetado`: `1421117` bytes (1.36 MiB) < 4 MiB, overlay `Config.brs` OK.
+  - `empaquetado`: `1421088` bytes (1.36 MiB) < 4 MiB, overlay `Config.brs` OK.
 - Suites `brs-node --no-sg`: **26 suites, 1997 verificaciones**, 0 fallos; `test_phase7.brs`: **50 verificaciones**, `test_phase6e.brs`: 117, `test_device_profile.brs`: 113.
 
 ## 6. Checklist de validacion en TV (JVC SI32RF 720p, Roku OS 16.0.4)

@@ -6,6 +6,7 @@
 - **Commits de codigo/pruebas:**
   - `73f1582a` `fix(hero): clamp texture load dims and avoid cachefs poster as hero backdrop (Phase 7)`
   - `938bed7b` `fix(memory): release hidden art, caches and tasks on close, warning and unmount (Phase 7)`
+  - `6e93545c` `fix(player): let scrobble stop task finish after player unload (Phase 7)`
 - **Documento detallado:** `docs/PHASE7_MEMORY_HERO.md`
 
 ## Resumen
@@ -21,7 +22,7 @@
 - `bsc`: 0 errores, 27 advertencias preexistentes.
 - `bs1140`: 0 errores (`Gate BS1140 OK`).
 - `bslint`: 0 errores, 27 advertencias preexistentes.
-- Estaticos: locale 11/1395, ids XML 54/445/0, grafo scripts 54 XML, fase 3A OK (0 Video XML, 0 uiAct, 0 Flush fuera de Store), fase 3B OK (`MainScene.xml` 16 scripts), empaquetado 1421117 bytes (1.36 MiB).
+- Estaticos: locale 11/1395, ids XML 54/445/0, grafo scripts 54 XML, fase 3A OK (0 Video XML, 0 uiAct, 0 Flush fuera de Store), fase 3B OK (`MainScene.xml` 16 scripts), empaquetado 1421088 bytes (1.36 MiB).
 - Suites: 26 suites, 1997 verificaciones, 0 fallos (`test_phase7.brs`: 50).
 
 ## Pendiente en TV
