@@ -9,8 +9,26 @@ sub Main(args as dynamic)
         parsed = ParseJson(ReadAsciiFile("pkg:/locale/" + lang + ".json"))
         if type(parsed) = "roAssociativeArray" then table = parsed
     end if
-    bootIdx = Index_BootStoreFiles()
-    screen.getGlobalNode().addFields({ uiLang: lang, i18n: table, storeIndexReady: bootIdx.ready, storeFiles: bootIdx.files })
+    fields = { uiLang: lang, i18n: table }
+    if lang <> "es" and table.Count() > 0
+        manifest = {}
+        try
+            mf = ParseJson(ReadAsciiFile("pkg:/assets/i18n_partitions.json"))
+            if type(mf) = "roAssociativeArray" then manifest = mf
+        catch e
+        end try
+        for each ns in manifest
+            keys = manifest[ns]
+            if type(keys) = "roArray"
+                part = {}
+                for each key in keys
+                    if type(key) = "roString" and table.DoesExist(key) then part[key] = table[key]
+                end for
+                fields["i18n_" + ns] = part
+            end if
+        end for
+    end if
+    screen.getGlobalNode().addFields(fields)
 
     ' Shell unificada: MainScene resuelve perfiles low/mid/high en runtime (DeviceProfile).
     scene = screen.CreateScene("MainScene")
@@ -88,28 +106,4 @@ function Main_IsLowMemEvent(info as dynamic) as boolean
     if raw = invalid or GetInterface(raw, "ifString") = invalid then return false
     lvl = LCase(raw.Trim())
     return lvl <> "" and lvl <> "normal"
-end function
-
-function Index_BootStoreFiles() as object
-    files = {}
-    ok = false
-    try
-        fs = CreateObject("roFileSystem")
-        if fs <> invalid
-            for each root in ["cachefs:/", "tmp:/"]
-                if fs.Exists(root)
-                    for each item in fs.GetDirectoryListing(root)
-                        if LCase(Right(item, 5)) = ".json"
-                            key = Left(item, Len(item) - 5)
-                            if not files.DoesExist(key) then files[key] = root + item
-                        end if
-                    end for
-                end if
-            end for
-            ok = true
-        end if
-    catch e
-        print "[boot] store preindex err: "; e.message
-    end try
-    return { files: files, ready: ok }
 end function

@@ -6,6 +6,7 @@
         <field id="result" type="assocarray" alwaysNotify="true" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilApp.brs" />
@@ -20,7 +21,6 @@
     <script type="text/brightscript" uri="pkg:/components/Servers.brs" />
     <script type="text/brightscript" uri="pkg:/components/Plex.brs" />
     <script type="text/brightscript" uri="pkg:/components/Track.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Ratings.brs" />
     <script type="text/brightscript" uri="pkg:/components/RatingsSync.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/AccountTask.brs" />
 </component>

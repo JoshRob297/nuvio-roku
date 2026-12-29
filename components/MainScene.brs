@@ -119,11 +119,7 @@ sub init()
     m.searchRoot = CreateObject("roSGNode", "ContentNode")
 
     m.global.addFields({ syncDirty: 0, corners: "auto", iptvGen: 0, passStar: false })
-    if not m.global.hasField("storeIndexReady") then m.global.addField("storeIndexReady", "boolean", false)
-    if not m.global.hasField("storeFiles")
-        m.global.addField("storeFiles", "assocarray", false)
-        m.global.storeFiles = {}
-    end if
+    St_IndexSeed({}, false)
     m.global.addField("stVer", "integer", false)
     m.global.addField("stVerBig", "integer", false)
     m.storeIndexTask = CreateObject("roSGNode", "StoreIndexTask")
@@ -743,10 +739,8 @@ sub onStoreIndexDone()
     r = task.result
     files = {}
     if type(r) = "roAssociativeArray" and type(r.files) = "roAssociativeArray" then files.Append(r.files)
-    if type(m.global.storeFiles) = "roAssociativeArray" then files.Append(m.global.storeFiles)
-    m.global.storeFiles = files
+    St_IndexSeed(files, true)
     if type(r) = "roAssociativeArray" and Str_Of(r.error) <> "" then Dbg_Log("store index " + Str_Of(r.error))
-    m.global.storeIndexReady = true
     St_Bump()
     St_Bump("reg_progress_")
 end sub
@@ -2764,7 +2758,7 @@ sub Gif_Show()
         m.gifRing.height = h
         m.gifRing.blendColor = m.accent
     end if
-    Mask_Caps(m.gifCaps, w, h, 22, "0x0C0C0FFF", true)
+    Gif_Caps(m.gifCaps, w, h, 22, "0x0C0C0FFF")
     low = LCase(url)
     if Instr(1, low, "giphy.com") > 0 and Instr(1, low, ".mp4") > 0 then url = url.Replace(".mp4", ".gif")
     if Instr(1, LCase(url), ".mp4") > 0 then return
@@ -2773,6 +2767,29 @@ sub Gif_Show()
     m.gifStage = 0
     if Instr(1, LCase(url), "postimg.cc") > 0 then m.gifStage = 1
     Gif_Load()
+end sub
+
+sub Gif_Caps(parent as object, w as integer, h as integer, radius as integer, color as string)
+    if parent = invalid then return
+    caps = parent.findNode("maskCaps")
+    if caps = invalid
+        caps = parent.createChild("Group")
+        caps.id = "maskCaps"
+        for each name in ["tl", "tr", "bl", "br"]
+            p = caps.createChild("Poster")
+            p.id = "cap_" + name
+            p.uri = "pkg:/images/cap_" + name + ".png"
+        end for
+    end if
+    caps.visible = true
+    spots = { tl: [0, 0], tr: [w - radius, 0], bl: [0, h - radius], br: [w - radius, h - radius] }
+    for each name in spots
+        p = caps.findNode("cap_" + name)
+        p.width = radius
+        p.height = radius
+        p.translation = spots[name]
+        p.blendColor = color
+    end for
 end sub
 
 function Gif_FrameCount() as integer

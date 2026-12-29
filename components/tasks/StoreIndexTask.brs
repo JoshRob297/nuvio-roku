@@ -26,5 +26,7 @@ sub Index_Run()
             problem = problem + root + " " + Str_Of(e.message)
         end try
     end for
+    ' Fase 3B: el resultado se entrega a MainScene.onStoreIndexDone(), que lo guarda en el
+    ' indice local de Store (St_IndexSeed). Ya no se escribe m.global.storeFiles/storeIndexReady.
     m.top.result = { files: files, error: problem }
 end sub

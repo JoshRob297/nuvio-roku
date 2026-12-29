@@ -4,6 +4,7 @@
         <field id="items" type="array" onChange="build" />
         <field id="event" type="assocarray" alwaysNotify="true" />
     </interface>
+    <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/RecentSearches.brs" />
     <children>

@@ -1,16 +1,8 @@
-' I18n.brs - traduccion por VM.
-' Nota Fase 2C: las tarjetas recicladas (PosterItem/StreamCard/Hero/ExpandedCard y
-' SettingsScreen) ya no incluyen I18n.brs; reciben textos ya traducidos en su
-' ContentNode/fields. El servicio singleton para eliminar la copia por pantalla
-' queda pendiente de una fase que pueda tocar los controladores prohibidos.
+' I18n.brs - traduccion por VM con particiones de I18nService.
+' Cada componente lee m.global.i18n_<Componente> (solo sus claves) via
+' services/I18nService.brs; MainScene conserva la tabla completa por fallback.
 function L(text as string) as string
-    if m.i18n = invalid
-        m.i18n = {}
-        if m.global <> invalid
-            table = m.global.i18n
-            if type(table) = "roAssociativeArray" then m.i18n = table
-        end if
-    end if
+    if m.i18n = invalid then m.i18n = I18n_ServiceTable(m.global, m.top)
     value = m.i18n[text]
     if value = invalid then return text
     return value

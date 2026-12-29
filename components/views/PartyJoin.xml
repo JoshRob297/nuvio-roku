@@ -9,6 +9,7 @@
         <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/PartyJoin.brs" />
     <children>

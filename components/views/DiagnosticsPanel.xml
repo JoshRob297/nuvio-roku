@@ -5,6 +5,7 @@
         <field id="closed" type="boolean" alwaysNotify="true" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/DiagnosticsPanel.brs" />

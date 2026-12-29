@@ -1479,11 +1479,11 @@ function St_IndexMerge(files as dynamic, changes as dynamic) as object
 end function
 
 sub St_ApplyFileIndex(changes as dynamic)
-    if type(changes) <> "roAssociativeArray" or m.global = invalid then return
+    if type(changes) <> "roAssociativeArray" then return
     try
-        if not m.global.hasField("storeFiles") then return
-        merged = St_IndexMerge(m.global.storeFiles, changes)
-        if merged.changed then m.global.storeFiles = merged.files
+        if type(m.stFiles) <> "roAssociativeArray" then m.stFiles = {}
+        merged = St_IndexMerge(m.stFiles, changes)
+        if merged.changed then m.stFiles = merged.files
         if m.stCache <> invalid
             for each key in changes
                 if m.stCache.DoesExist(key) then m.stCache.Delete(key)
@@ -1504,37 +1504,65 @@ sub St_FileIndexSet(name as string, path as string)
     if St_IsTask()
         if m.stIdxDirty = invalid then m.stIdxDirty = {}
         m.stIdxDirty[name] = path
+        return
     end if
-    if m.global = invalid then return
     try
-        if not m.global.hasField("storeFiles") then return
+        if type(m.stFiles) <> "roAssociativeArray" then m.stFiles = {}
         changes = {}
         changes[name] = path
-        merged = St_IndexMerge(m.global.storeFiles, changes)
-        if merged.changed then m.global.storeFiles = merged.files
+        merged = St_IndexMerge(m.stFiles, changes)
+        if merged.changed then m.stFiles = merged.files
     catch e
     end try
 end sub
 
+sub St_IndexSeed(files as dynamic, ready = true as boolean)
+    out = {}
+    if type(files) = "roAssociativeArray" then out.Append(files)
+    if type(m.stFiles) = "roAssociativeArray" then out.Append(m.stFiles)
+    m.stFiles = out
+    if ready then m.stIndexReady = true
+end sub
+
 function St_IndexReady() as boolean
-    if St_IsTask() or m.global = invalid then return false
-    try
-        if not m.global.hasField("storeIndexReady") then return false
-        return m.global.storeIndexReady = true
-    catch e
-        return false
-    end try
+    if St_IsTask() then return false
+    return m.stIndexReady = true
 end function
 
 function St_FileIndexed(name as string) as string
     if not St_IndexReady() then return ""
     try
-        if not m.global.hasField("storeFiles") then return ""
-        files = m.global.storeFiles
+        files = m.stFiles
         if type(files) <> "roAssociativeArray" then return ""
         return Str_Of(files[name])
     catch e
         return ""
+    end try
+end function
+
+function St_UiFs() as dynamic
+    if St_IsTask() then return invalid
+    if m.stUiFsTried = true then return m.stUiFs
+    m.stUiFsTried = true
+    m.stUiFs = invalid
+    try
+        m.stUiFs = CreateObject("roFileSystem")
+    catch e
+    end try
+    return m.stUiFs
+end function
+
+function St_FileKnown(name as string, path as string) as boolean
+    if St_IsUi() and St_IndexReady() and St_FileIndexed(name) <> "" then return true
+    fs = St_Fs()
+    if fs = invalid then fs = St_UiFs()
+    if fs = invalid then return true
+    try
+        ok = fs.Exists(path)
+        if ok and St_IsUi() and St_IndexReady() then St_FileIndexSet(name, path)
+        return ok
+    catch e
+        return true
     end try
 end function
 
@@ -1572,12 +1600,16 @@ function St_ReadFile(name as string) as dynamic
             St_FileIndexSet(name, "")
         end if
     end if
-    if found = invalid and (fs <> invalid or not St_IndexReady())
+    if found = invalid
+        uiFs = invalid
+        if fs = invalid then uiFs = St_UiFs()
         for each path in St_FilePaths(name)
             if found = invalid
                 text = ""
                 if fs = invalid
-                    if path <> known then text = ReadAsciiFile(path)
+                    canRead = path <> known
+                    if canRead and uiFs <> invalid then canRead = uiFs.Exists(path)
+                    if canRead then text = ReadAsciiFile(path)
                 else if fs.Exists(path)
                     text = ReadAsciiFile(path)
                 end if
@@ -1930,3 +1962,100 @@ function Track_ToggleWatchlist(source as string, entry as object) as boolean
     Track_QueueOp({ op: op, source: source, id: entry.id, kind: Str_Of(entry.kind) })
     return not found
 end function
+
+
+' ---- Migrado desde components/Ratings.brs (Fase 3B: consolidacion de scope MainScene) ----
+function Rate_Sources() as object
+    return [{ id: "trakt", name: "Trakt" }, { id: "simkl", name: "Simkl" }, { id: "mdblist", name: "MDBList" }]
+end function
+
+function Rate_Connected(integ as object, id as string) as boolean
+    if id = "trakt" then return Str_Of(integ.traktToken) <> ""
+    if id = "simkl" then return Str_Of(integ.simklToken) <> ""
+    if id = "mdblist" then return Str_Of(integ.mdbRefresh) <> "" or Str_Of(integ.mdbAccess) <> ""
+    return false
+end function
+
+function Rate_Source(integ as object) as string
+    id = Str_Of(integ.rateSource)
+    if id = "" or not Rate_Connected(integ, id) then return ""
+    return id
+end function
+
+function Rate_Name(id as string) as string
+    for each s in Rate_Sources()
+        if s.id = id then return s.name
+    end for
+    return L("Apagadas")
+end function
+
+function Rate_Episodes(id as string) as boolean
+    return id = "trakt" or id = "mdblist"
+end function
+
+function Rate_NumId(v as dynamic) as string
+    if v = invalid then return ""
+    text = ""
+    if IsStr(v)
+        text = v
+    else if GetInterface(v, "ifToStr") <> invalid
+        text = v.ToStr()
+    end if
+    found = CreateObject("roRegex", "^\s*([0-9]+)(\.0*)?\s*$", "").Match(text)
+    if found.Count() > 1 then return found[1]
+    return ""
+end function
+
+function Rate_Keys(kind as string, ids as dynamic, season as integer, episode as integer) as object
+    out = []
+    if type(ids) <> "roAssociativeArray" then return out
+    prefix = "m"
+    k = LCase(kind)
+    if k = "series" or k = "tv" or k = "show" or k = "shows" then prefix = "s"
+    if episode > 0 then prefix = "e"
+    suffix = ""
+    if episode > 0 then suffix = ":" + season.ToStr() + ":" + episode.ToStr()
+    imdb = Str_Of(ids.imdb)
+    if Left(imdb, 2) = "tt" then out.Push(prefix + ":" + imdb + suffix)
+    tmdb = Str_Any(ids.tmdb)
+    if tmdb <> "" and tmdb <> "0" then out.Push(prefix + ":tmdb:" + Rate_NumId(tmdb) + suffix)
+    return out
+end function
+
+function Rate_IdsFor(metaId as string) as object
+    if Left(metaId, 2) = "tt" then return { imdb: metaId.Split(":")[0] }
+    if LCase(Left(metaId, 5)) = "tmdb:" then return { tmdb: Mid(metaId, 6).Split(":")[0] }
+    return {}
+end function
+
+function Rate_File() as string
+    return "rates_" + St_ActiveProfile().id
+end function
+
+function Rate_Cache() as object
+    data = St_ReadFile(Rate_File())
+    if type(data) <> "roAssociativeArray" or type(data.map) <> "roAssociativeArray" then return { source: "", at: 0, map: {} }
+    return data
+end function
+
+function Rate_Get(kind as string, metaId as string, season as integer, episode as integer) as integer
+    source = Rate_Source(St_Integrations())
+    if source = "" then return 0
+    cache = Rate_Cache()
+    if Str_Of(cache.source) <> source then return 0
+    for each key in Rate_Keys(kind, Rate_IdsFor(metaId), season, episode)
+        v = cache.map[key]
+        if v <> invalid then return ToInt(v, 0)
+    end for
+    return 0
+end function
+
+sub Rate_Remember(kind as string, metaId as string, season as integer, episode as integer, rating as integer)
+    source = Rate_Source(St_Integrations())
+    cache = Rate_Cache()
+    if Str_Of(cache.source) <> source then cache = { source: source, at: 0, map: {} }
+    for each key in Rate_Keys(kind, Rate_IdsFor(metaId), season, episode)
+        if rating > 0 then cache.map[key] = rating else cache.map.Delete(key)
+    end for
+    St_WriteFile(Rate_File(), cache)
+end sub

@@ -8,38 +8,21 @@
         <field id="exitApp" type="boolean" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilApp.brs" />
     <script type="text/brightscript" uri="pkg:/components/core/DeviceProfile.brs" />
     <script type="text/brightscript" uri="pkg:/components/ui/Router.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Content.brs" />
-    <script type="text/brightscript" uri="pkg:/components/HomeBuild.brs" />
     <script type="text/brightscript" uri="pkg:/components/Streams.brs" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
     <script type="text/brightscript" uri="pkg:/components/Pages.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Discover.brs" />
     <script type="text/brightscript" uri="pkg:/components/Playback.brs" />
     <script type="text/brightscript" uri="pkg:/components/Menus.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Party.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Sheet.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Auth.brs" />
     <script type="text/brightscript" uri="pkg:/components/Settings.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Debrid.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Servers.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Plex.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Connected.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Cloud.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Ratings.brs" />
-    <script type="text/brightscript" uri="pkg:/components/RatingsUi.brs" />
-    <script type="text/brightscript" uri="pkg:/components/CloudUi.brs" />
-    <script type="text/brightscript" uri="pkg:/components/IptvLists.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvPrefs.brs" />
-    <script type="text/brightscript" uri="pkg:/components/LiveUi.brs" />
-    <script type="text/brightscript" uri="pkg:/components/VodUi.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Http.brs" />
     <children>
         <Rectangle width="1920" height="1080" color="0x0C0C0FFF" />
         <Hero id="hero" />

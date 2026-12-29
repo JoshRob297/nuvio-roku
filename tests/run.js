@@ -261,6 +261,110 @@ function checkPhase3Static() {
   }
 }
 
+
+// ---------- 2d. Fase 3B: fan-in MainScene, I18n particionado y storeFiles fuera de m.global ----------
+function literalLCalls(src) {
+  const out = [];
+  const re = /(?<![A-Za-z0-9_])L\s*\(\s*"((?:[^"]|"")*)"\s*\)/g;
+  let m;
+  while ((m = re.exec(src))) out.push(m[1].replace(/""/g, '"'));
+  return out;
+}
+
+function decodeXmlText(s) {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function checkPhase3BStatic() {
+  const problems = [];
+  const mainXml = fs.readFileSync(path.join(root, "components", "MainScene.xml"), "utf8");
+  const mainScripts = [...mainXml.matchAll(/<script\b[^>]*\buri="pkg:\/components\/([^"]+\.brs)"/g)].map((m) => m[1]);
+  if (mainScripts.length > 16) problems.push(`MainScene.xml incluye ${mainScripts.length} scripts (> 16)`);
+  if (mainScripts.length === 0) problems.push("MainScene.xml no incluye scripts");
+
+  const scanFiles = (dir, rel = "components") => {
+    const out = [];
+    for (const name of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, name);
+      const relPath = `${rel}/${name}`;
+      if (fs.statSync(full).isDirectory()) out.push(...scanFiles(full, relPath));
+      else if (/\.(brs|xml)$/.test(name)) out.push({ full, relPath });
+    }
+    return out;
+  };
+  const allFiles = [...scanFiles(path.join(root, "components")), ...scanFiles(path.join(root, "source"), "source")];
+  for (const { full, relPath } of allFiles) {
+    const text = fs.readFileSync(full, "utf8");
+    const stripped = text.replace(/^\s*'.*$/gm, "");
+    if (/\bstoreFiles\b/.test(stripped)) problems.push(`${relPath}: referencia storeFiles`);
+    if (/\bstoreIndexReady\b/.test(stripped)) problems.push(`${relPath}: referencia storeIndexReady`);
+    if (/\.global\.i18n\b/.test(stripped)) problems.push(`${relPath}: copia directa de m.global.i18n`);
+  }
+
+  const manifestPath = path.join(root, "assets", "i18n_partitions.json");
+  if (!fs.existsSync(manifestPath)) {
+    problems.push("falta assets/i18n_partitions.json");
+  } else {
+    let manifest = {};
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    } catch (err) {
+      problems.push(`assets/i18n_partitions.json invalido: ${err.message}`);
+    }
+    const en = JSON.parse(fs.readFileSync(path.join(root, "locale", "en.json"), "utf8"));
+    const enKeys = new Set(Object.keys(en));
+    const months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    for (const { full, relPath } of walkXml(path.join(root, "components"))) {
+      const text = fs.readFileSync(full, "utf8");
+      if (!text.includes('pkg:/components/I18n.brs')) continue;
+      const comp = text.match(/<component\b[^>]*\bname="([^"]+)"/);
+      if (!comp) continue;
+      const name = comp[1];
+      if (name === "MainScene") continue;
+      if (!text.includes('pkg:/components/services/I18nService.brs')) {
+        problems.push(`${relPath}: incluye I18n.brs sin services/I18nService.brs`);
+      }
+      const keys = new Set();
+      const uris = [...text.matchAll(/<script\b[^>]*\buri="pkg:\/\/?components\/([^"]+\.brs)"/g)].map((m) => m[1]);
+      let usesLTexts = false;
+      for (const uri of uris) {
+        const scriptPath = path.join(root, "components", uri);
+        if (!fs.existsSync(scriptPath)) continue;
+        const src = fs.readFileSync(scriptPath, "utf8");
+        for (const k of literalLCalls(src)) if (enKeys.has(k)) keys.add(k);
+        if (uri === "UtilApp.brs") for (const k of months) if (enKeys.has(k)) keys.add(k);
+        if (/\bL_Texts\s*\(/.test(src)) usesLTexts = true;
+      }
+      if (usesLTexts) {
+        for (const m of text.matchAll(/\btext="([^"]*)"/g)) {
+          const val = decodeXmlText(m[1]);
+          if (enKeys.has(val)) keys.add(val);
+        }
+      }
+      const part = manifest[name];
+      if (!Array.isArray(part)) {
+        problems.push(`${name}: sin particion en assets/i18n_partitions.json`);
+        continue;
+      }
+      if (part.length >= enKeys.size) problems.push(`${name}: la particion copia el diccionario completo`);
+      const set = new Set(part);
+      for (const k of keys) {
+        if (!set.has(k)) problems.push(`${name}: falta clave "${k}" en su particion i18n`);
+      }
+    }
+  }
+
+  if (problems.length) fail("fase 3B estatico", problems.slice(0, 40).join("\n"));
+  else {
+    pass(`fase 3B estatico  MainScene.xml ${mainScripts.length} scripts (<=16), 0 storeFiles/storeIndexReady, i18n particionado`);
+  }
+}
+
 // ---------- 3. Empaquetado: manifest presente, tamano < 4 MiB y overlay Config.brs ----------
 function readZipEntry(zipBuf, targetName) {
   let pos = 0;
@@ -369,7 +473,13 @@ function checkPackage() {
 // ---------- 4. Suites unitarias .brs via brs-node --no-sg ----------
 const p = (rel) => path.join(root, rel);
 const corePure = [p("components/UtilPure.brs")];
-const core = [p("components/Config.brs"), p("components/I18n.brs"), ...corePure, p("components/UtilApp.brs")];
+const core = [
+  p("components/Config.brs"),
+  p("components/services/I18nService.brs"),
+  p("components/I18n.brs"),
+  ...corePure,
+  p("components/UtilApp.brs"),
+];
 const assertLib = p("tests/support/assert.brs");
 const mocks = p("tests/support/mocks.brs");
 
@@ -388,6 +498,7 @@ const suites = [
   { name: "test_update.brs", files: [...corePure, p("components/tasks/UpdateTask.brs"), assertLib] },
   { name: "test_playback_failover.brs", files: [...core, p("components/Streams.brs"), p("components/Playback.brs"), assertLib, mocks] },
   { name: "test_continue_cache.brs", files: [...corePure, p("components/Content.brs"), assertLib] },
+  { name: "test_i18n_service.brs", files: [...core, p("components/Store.brs"), assertLib] },
 ];
 
 function runSuite(suite) {
@@ -418,6 +529,7 @@ function runSuite(suite) {
   checkXmlIds();
   checkScriptGraph();
   checkPhase3Static();
+  checkPhase3BStatic();
   checkPackage();
 
   console.log("\n== Suites unitarias (brs-node --no-sg) ==");
