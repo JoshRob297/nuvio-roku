@@ -11,6 +11,7 @@
     "bs1140": "node tools/bs1140.mjs",
     "test": "node tests/run.js",
     "package": "node tools/package.mjs",
+    "package:local": "node tools/package.mjs --require-config",
     "build": "node tools/package.mjs",
     "ci": "npm run lint && npm run bs1140 && npm run lint:style && npm test && npm run package",
     "lint:style": "bslint --project bsconfig.json --lintConfig bslint.json"

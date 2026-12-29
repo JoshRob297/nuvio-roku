@@ -24,7 +24,8 @@ npm install --no-audit --no-fund
 | `npm run bsc` / `npm run typecheck` | Alias de `lint`. |
 | `npm run bs1140` | Ejecuta `bsc` sin ignorar codigos y cuenta los `BS1140` reales. Falla si suben de 98 o si aparece cualquier otro codigo de error. |
 | `npm test` | `node tests/run.js`: validaciones estaticas + 6 suites `.brs` en `brs-node --no-sg`. |
-| `npm run package` / `npm run build` | Genera `dist/nuvio-roku.zip` (sideload Roku). Falla si falta `manifest`, si faltan claves obligatorias o si el zip llega a 4 MiB. |
+| `npm run package` / `npm run build` | Genera `dist/nuvio-roku.zip` (sideload Roku). Usa `components/Config.brs` del repo por defecto, o lo sustituye dentro del zip si se define `NUVIO_CONFIG_FILE`. Falla si falta `manifest`, faltan claves obligatorias o el zip llega a 4 MiB. |
+| `npm run package:local` | Igual que `package`, pero exige `NUVIO_CONFIG_FILE` (`--require-config`) para evitar generar por error un zip local sin endpoints/claves de release. Ver `docs/RELEASE_CONFIG.md`. |
 | `npm run ci` | `lint` + `bs1140` + `test` + `package`, igual que el workflow. |
 
 ## Que valida `npm test`
@@ -74,8 +75,9 @@ Los tests no requieren hardware Roku ni acceso a red.
 `tools/package.mjs` arma el zip sideload con Node puro (sin dependencias externas, timestamps
 fijos para salida reproducible):
 
-- Incluye: `manifest`, `source/`, `components/`, `locale/`, `images/`, `assets/`.
-- Excluye: `tests/`, `tools/`, `docs/`, `web/`, `node_modules/`, `.github/` y archivos de tooling.
+- Incluye: `manifest`, `source/`, `components/`, `locale/`, `images/`, `assets/`, `web/`.
+- Excluye: `tests/`, `tools/`, `docs/`, `node_modules/`, `.github/` y archivos de tooling.
+- Overlay local opcional (`NUVIO_CONFIG_FILE` o `--config`): sustituye `components/Config.brs` unicamente dentro del zip generado, valida existencia/lectura/firma y verifica el contenido empaquetado sin imprimir claves. Ver `docs/RELEASE_CONFIG.md`.
 - Valida `manifest` y claves `title`, `major_version`, `minor_version`, `build_version`.
 - Falla si el zip resultante es `>= 4 MiB` (`4 * 1024 * 1024`). Salida por defecto:
   `dist/nuvio-roku.zip` (en `.gitignore`); opcional `--out ruta.zip`.

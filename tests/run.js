@@ -4,6 +4,7 @@ const { execFileSync, execFile } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const zlib = require("node:zlib");
 
 const root = path.resolve(__dirname, "..");
 const cli = path.join(root, "node_modules", "brs-node", "bin", "brs.cli.js");
@@ -260,26 +261,103 @@ function checkPhase3Static() {
   }
 }
 
-// ---------- 3. Empaquetado: manifest presente y tamano < 4 MiB ----------
+// ---------- 3. Empaquetado: manifest presente, tamano < 4 MiB y overlay Config.brs ----------
+function readZipEntry(zipBuf, targetName) {
+  let pos = 0;
+  while (pos + 30 <= zipBuf.length) {
+    if (zipBuf.readUInt32LE(pos) !== 0x04034b50) break;
+    const method = zipBuf.readUInt16LE(pos + 8);
+    const compSize = zipBuf.readUInt32LE(pos + 18);
+    const nameLen = zipBuf.readUInt16LE(pos + 26);
+    const extraLen = zipBuf.readUInt16LE(pos + 28);
+    const nameStart = pos + 30;
+    const dataStart = nameStart + nameLen + extraLen;
+    const name = zipBuf.subarray(nameStart, nameStart + nameLen).toString("utf8");
+    const comp = zipBuf.subarray(dataStart, dataStart + compSize);
+    if (name === targetName) {
+      if (method === 0) return Buffer.from(comp);
+      if (method === 8) return zlib.inflateRawSync(comp);
+      throw new Error(`metodo zip no soportado (${method}) para ${targetName}`);
+    }
+    pos = dataStart + compSize;
+  }
+  return null;
+}
+
 function checkPackage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nuvio-pkg-"));
-  const out = path.join(tmp, "nuvio-roku.zip");
+  const outDefault = path.join(tmp, "nuvio-roku.zip");
+  const outOverlay = path.join(tmp, "nuvio-roku-overlay.zip");
+  const dummyCfgPath = path.join(tmp, "DummyConfig.brs");
+  const dummyToken = "DUMMY_TEST_ONLY_TOKEN_987654";
+  const dummyCfg = [
+    "function Config_NuvioServer() as string",
+    `    return "https://dummy.example.invalid/${dummyToken}"`,
+    "end function",
+    "function Config_NuvioWeb() as string",
+    '    return "https://web.dummy.example.invalid"',
+    "end function",
+    "",
+  ].join("\n");
+  fs.writeFileSync(dummyCfgPath, dummyCfg, "utf8");
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.NUVIO_CONFIG_FILE;
+
   try {
-    const stdout = execFileSync(process.execPath, [path.join(root, "tools", "package.mjs"), "--out", out], {
+    const repoCfg = fs.readFileSync(path.join(root, "components", "Config.brs"));
+    const stdout = execFileSync(process.execPath, [path.join(root, "tools", "package.mjs"), "--out", outDefault], {
       cwd: root,
+      env: cleanEnv,
       encoding: "utf8",
       timeout: 60000,
     });
-    const stat = fs.statSync(out);
+    const stat = fs.statSync(outDefault);
     if (stat.size >= 4 * 1024 * 1024) throw new Error(`zip de ${stat.size} bytes >= 4 MiB`);
-    const buf = fs.readFileSync(out);
+    const buf = fs.readFileSync(outDefault);
     if (buf.readUInt32LE(0) !== 0x04034b50) throw new Error("cabecera zip invalida");
     for (const reqFile of ["manifest", "web/index.html", "web/index-en.html"]) {
       if (!buf.includes(Buffer.from(reqFile, "utf8"))) {
         throw new Error(`falta ${reqFile} en el zip`);
       }
     }
-    pass(`empaquetado  ${stat.size} bytes (${(stat.size / 1048576).toFixed(2)} MiB) < 4 MiB`);
+    const packedDefaultCfg = readZipEntry(buf, "components/Config.brs");
+    if (!packedDefaultCfg || !packedDefaultCfg.equals(repoCfg)) {
+      throw new Error("sin NUVIO_CONFIG_FILE, components/Config.brs en el zip debe coincidir con el del repo");
+    }
+
+    const overlayStdout = execFileSync(
+      process.execPath,
+      [path.join(root, "tools", "package.mjs"), "--out", outOverlay, "--require-config"],
+      {
+        cwd: root,
+        env: { ...cleanEnv, NUVIO_CONFIG_FILE: dummyCfgPath },
+        encoding: "utf8",
+        timeout: 60000,
+      }
+    );
+    if (overlayStdout.includes(dummyToken)) {
+      throw new Error("tools/package.mjs filtro contenido/claves de NUVIO_CONFIG_FILE en logs");
+    }
+    const packedOverlayCfg = readZipEntry(fs.readFileSync(outOverlay), "components/Config.brs");
+    if (!packedOverlayCfg || packedOverlayCfg.toString("utf8") !== dummyCfg) {
+      throw new Error("con NUVIO_CONFIG_FILE, components/Config.brs en el zip no fue sustituido");
+    }
+
+    let missingRejected = false;
+    try {
+      execFileSync(process.execPath, [path.join(root, "tools", "package.mjs"), "--out", path.join(tmp, "bad.zip")], {
+        cwd: root,
+        env: { ...cleanEnv, NUVIO_CONFIG_FILE: path.join(tmp, "no-existe.brs") },
+        encoding: "utf8",
+        stdio: "pipe",
+        timeout: 60000,
+      });
+    } catch {
+      missingRejected = true;
+    }
+    if (!missingRejected) throw new Error("NUVIO_CONFIG_FILE inexistente debe fallar el empaquetado");
+
+    pass(`empaquetado  ${stat.size} bytes (${(stat.size / 1048576).toFixed(2)} MiB) < 4 MiB, overlay Config.brs OK`);
     if (process.env.NUVIO_TEST_VERBOSE) process.stdout.write(stdout);
   } catch (err) {
     fail("empaquetado", err.stdout ? String(err.stdout) : err.message);
