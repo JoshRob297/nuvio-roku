@@ -1,7 +1,6 @@
 sub init()
     m.frame = m.top.findNode("frame")
     m.name = m.top.findNode("name")
-    m.mask = m.top.findNode("mask")
     m.capsHolder = m.top.findNode("capsHolder")
     m.art = m.top.findNode("art")
     m.shade = m.top.findNode("shade")
@@ -37,8 +36,14 @@ sub init()
     m.art.observeField("loadStatus", "onArtStatus")
 end sub
 
+sub noteAct(name as string)
+    if not m.global.hasField("uiAct") then return
+    if m.global.uiAct = name then return
+    m.global.setField("uiAct", name)
+end sub
+
 sub onArtStatus()
-    m.global.setField("uiAct", "PosterItem.onArtStatus")
+    noteAct("PosterItem.onArtStatus")
     m.frame.visible = m.art.loadStatus <> "ready"
     if m.art.loadStatus <> "failed" then return
     item = m.top.itemContent
@@ -66,7 +71,7 @@ function fieldOf(item as object, name as string) as string
 end function
 
 sub applyShift()
-    m.global.setField("uiAct", "PosterItem.applyShift")
+    noteAct("PosterItem.applyShift")
     shift = m.global.expandShift
     if shift <= 0 and m.shifted <> true then return
     dx = 0
@@ -100,7 +105,7 @@ function itemIndex(item as object, parent as object) as integer
 end function
 
 sub onContent()
-    m.global.setField("uiAct", "PosterItem.onContent")
+    noteAct("PosterItem.onContent")
     item = m.top.itemContent
     if item = invalid then return
     if m.global.hasField("expandShift") then applyShift()
@@ -236,7 +241,7 @@ sub layoutCard(item as object)
 end sub
 
 sub onSize()
-    m.global.setField("uiAct", "PosterItem.onSize")
+    noteAct("PosterItem.onSize")
     w = m.top.width
     h = m.top.height
     if w <= 0 or h <= 0 then return
@@ -244,15 +249,7 @@ sub onSize()
     Under_Paint()
     m.frame.width = w
     m.frame.height = h
-    if m.landscape
-        m.mask.maskUri = "pkg:/images/mask_landscape.png"
-    else if w = h
-        m.mask.maskUri = "pkg:/images/mask_square.png"
-    else
-        m.mask.maskUri = "pkg:/images/mask_poster.png"
-    end if
-    Mask_Apply(m.mask, w, h)
-    Mask_Caps(m.capsHolder, w, h, 22, "0x0C0C0FFF")
+    Mask_Caps(m.capsHolder, w, h, 22, "0x0C0C0FFF", true)
     m.ring.width = w
     m.ring.height = h
     m.art.width = w
@@ -283,7 +280,7 @@ sub onSize()
 end sub
 
 sub paintRing()
-    m.global.setField("uiAct", "PosterItem.paintRing")
+    noteAct("PosterItem.paintRing")
     if m.global.hasField("accent")
         m.ring.blendColor = m.global.accent
         m.watchedDot.blendColor = m.global.accent
@@ -297,7 +294,8 @@ sub Gif_Update(focused as boolean)
     if url <> "" and LCase(Left(url, 4)) <> "http" then url = ""
     if not m.global.hasField("gifCard") then return
     if url <> ""
-        if m.gifSent = url then return
+        card = m.global.gifCard
+        if m.gifSent = url and card <> invalid and card.isSameNode(m.top) and m.global.gifUrl = url then return
         m.gifSent = url
         m.global.gifUrl = url
         m.global.gifCard = m.top
@@ -312,7 +310,7 @@ sub Gif_Update(focused as boolean)
 end sub
 
 sub onWatched()
-    m.global.setField("uiAct", "PosterItem.onWatched")
+    noteAct("PosterItem.onWatched")
     item = m.top.itemContent
     show = false
     if item <> invalid and item.hasField("watched") then show = item.watched = true
@@ -321,7 +319,6 @@ sub onWatched()
 end sub
 
 sub onItemFocus()
-    m.global.setField("uiAct", "PosterItem.onItemFocus")
     if m.top.focusPercent > 0.001 then m.gotPercent = true
     item = m.top.itemHasFocus
     if m.gotPercent = true then item = m.top.focusPercent > 0.5
@@ -332,6 +329,7 @@ sub onItemFocus()
     Gif_Update(focused and (m.gotPercent <> true or m.top.focusPercent > 0.95))
     if focused = m.reported then return
     m.reported = focused
+    noteAct("PosterItem.onItemFocus")
     if focused and not m.landscape and m.global.hasField("focusCard") then m.global.focusCard = m.top
 end sub
 

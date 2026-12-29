@@ -17,10 +17,10 @@
         <Group id="body">
         <Poster id="frame" width="200" height="300" uri="pkg:/images/card.9.png" blendColor="0x1E1E26FF" />
         <Label id="name" translation="[14,14]" width="172" height="272" wrap="true" maxLines="5" horizAlign="center" vertAlign="center" font="font:SmallestSystemFont" color="0xC9C9D6FF" />
-        <MaskGroup id="mask" maskUri="pkg:/images/mask_poster.png" maskSize="[200,300]">
+        <Group>
             <Poster id="art" width="200" height="300" loadWidth="200" loadHeight="300" loadDisplayMode="scaleToZoom" />
             <Poster id="shade" visible="false" uri="pkg:/images/cw_shade.png" loadDisplayMode="scaleToFill" />
-        </MaskGroup>
+        </Group>
         <Group id="capsHolder" />
         <Group id="cw" visible="false">
             <Poster id="badgeBg" uri="pkg:/images/badge.9.png" blendColor="0x131313E0" />

@@ -132,6 +132,12 @@ sub init()
     m.gifTick.observeField("fire", "onGifTick")
     m.gifUrl = ""
     m.gifPosters = []
+    m.gifState = {}
+    m.gifLoading = 0
+    m.gifLoadNext = 0
+    m.gifEnd = 0
+    m.gifShown = -1
+    m.gifPlayed = false
     m.global.observeField("activity", "Ambient_Poke")
     m.ambient = m.top.findNode("ambient")
     m.ambient.observeField("closed", "Ambient_Close")
@@ -664,9 +670,15 @@ sub onPosterCache(event as object)
     found = task.result
     if type(found) <> "roAssociativeArray" then return
     if m.posterMap = invalid then m.posterMap = {}
+    if m.posterOrder = invalid then m.posterOrder = []
     for each k in found
+        if not m.posterMap.DoesExist(k) then m.posterOrder.Push(k)
         m.posterMap[k] = found[k]
     end for
+    while m.posterOrder.Count() > 160
+        old = m.posterOrder.Shift()
+        if m.posterMap.DoesExist(old) then m.posterMap.Delete(old)
+    end while
 end sub
 
 sub onUiWatch()
@@ -1346,6 +1358,20 @@ end sub
 
 sub onMemWarning()
     Dbg_Log("memory warning" + Dbg_Mem())
+    if m.memWarnClock = invalid then m.memWarnClock = CreateObject("roTimespan")
+    if m.memWarnAt <> invalid and m.memWarnClock.TotalMilliseconds() - m.memWarnAt < 2000 then return
+    m.memWarnAt = m.memWarnClock.TotalMilliseconds()
+    Poster_Stop()
+    Gif_Hide()
+    m.gifUrl = ""
+    m.global.gifUrl = ""
+    m.global.gifCard = invalid
+    m.metaCache = {}
+    m.metaCacheCount = 0
+    m.logoCache = {}
+    m.posterMap = {}
+    m.posterOrder = []
+    Dbg_Log("memory released" + Dbg_Mem())
 end sub
 
 sub Launch_Done()
@@ -2066,14 +2092,20 @@ sub Gif_Hide()
     m.gifTick.control = "stop"
     m.gifLayer.visible = false
     Gif_CardArt(true)
-    if m.gifUrl <> ""
-        for each p in m.gifPosters
-            p.unobserveField("loadStatus")
-            p.uri = ""
-            p.visible = false
-        end for
-        m.gifUrl = ""
-    end if
+    for each p in m.gifPosters
+        p.unobserveField("loadStatus")
+        p.uri = ""
+        p.visible = false
+    end for
+    if m.gifArt <> invalid and m.gifArt.getChildCount() > 0 then m.gifArt.removeChildrenIndex(m.gifArt.getChildCount(), 0)
+    m.gifPosters = []
+    m.gifState = {}
+    m.gifUrl = ""
+    m.gifLoading = 0
+    m.gifLoadNext = 0
+    m.gifPlayed = false
+    m.gifShown = -1
+    m.gifEnd = 0
 end sub
 
 sub Gif_Show()
@@ -2104,7 +2136,18 @@ sub Gif_Show()
 end sub
 
 function Gif_FrameCount() as integer
-    return 30
+    if Perf_Light() then return 8
+    return 12
+end function
+
+function Gif_Window() as integer
+    if Perf_Light() then return 2
+    return 3
+end function
+
+function Gif_MinFrames() as integer
+    if Perf_Light() then return 4
+    return 6
 end function
 
 function Gif_FrameUrl(index as integer) as string
@@ -2119,20 +2162,24 @@ sub Gif_Load()
     m.gifWait.control = "stop"
     m.gifTick.control = "stop"
     m.gifPlayed = false
-    m.gifEnd = Gif_FrameCount()
+    count = Gif_FrameCount()
+    m.gifEnd = count
     m.gifShown = -1
     m.gifState = {}
-    while m.gifPosters.Count() < Gif_FrameCount()
+    m.gifLoading = 0
+    m.gifLoadNext = 0
+    if m.gifArt = invalid then return
+    for each p in m.gifPosters
+        p.unobserveField("loadStatus")
+        p.uri = ""
+        p.visible = false
+    end for
+    if m.gifArt.getChildCount() > 0 then m.gifArt.removeChildrenIndex(m.gifArt.getChildCount(), 0)
+    m.gifPosters = []
+    for i = 0 to count - 1
         p = m.gifArt.createChild("Poster")
         p.loadDisplayMode = "scaleToZoom"
         p.visible = false
-        m.gifPosters.Push(p)
-    end while
-    for i = 0 to Gif_FrameCount() - 1
-        p = m.gifPosters[i]
-        p.unobserveField("loadStatus")
-        p.visible = false
-        p.uri = ""
         p.width = m.gifSize[0]
         p.height = m.gifSize[1]
         p.loadWidth = m.gifSize[0]
@@ -2140,18 +2187,34 @@ sub Gif_Load()
         if not p.hasField("frame") then p.addField("frame", "integer", false)
         p.frame = i
         p.observeField("loadStatus", "onGifFrame")
-        p.uri = Gif_FrameUrl(i)
+        m.gifPosters.Push(p)
     end for
-    m.gifLastState = "0/" + Gif_FrameCount().ToStr() + " (" + m.gifStage.ToStr() + ")"
+    m.gifLastState = "0/" + count.ToStr() + " (" + m.gifStage.ToStr() + ")"
     m.gifWait.control = "start"
+    Gif_Pump()
+end sub
+
+sub Gif_Pump()
+    if m.gifUrl = "" or m.gifArt = invalid then return
+    limit = Gif_Window()
+    while m.gifLoadNext < m.gifEnd and m.gifLoadNext < m.gifPosters.Count() and m.gifLoading < limit
+        p = m.gifPosters[m.gifLoadNext]
+        m.gifLoadNext = m.gifLoadNext + 1
+        m.gifLoading = m.gifLoading + 1
+        p.uri = Gif_FrameUrl(p.frame)
+    end while
 end sub
 
 sub onGifFrame(event as object)
     m.lastAct = "onGifFrame"
     p = event.getRoSGNode()
-    if m.gifUrl = "" then return
+    if m.gifUrl = "" or p = invalid then return
     i = p.frame
+    if i < 0 or i >= m.gifPosters.Count() then return
+    if not m.gifPosters[i].isSameNode(p) then return
     st = event.getData()
+    if st = "loading" then return
+    if m.gifLoading > 0 then m.gifLoading = m.gifLoading - 1
     if st = "ready"
         m.gifState[i.ToStr()] = true
     else if st = "failed"
@@ -2160,13 +2223,17 @@ sub onGifFrame(event as object)
             return
         end if
         if i < m.gifEnd then m.gifEnd = i
+        if m.gifLoadNext < m.gifEnd then m.gifLoadNext = m.gifEnd
     else
         return
     end if
+    Gif_Pump()
     ready = Gif_Ready()
     m.gifLastState = ready.ToStr() + "/" + m.gifEnd.ToStr() + " (" + m.gifStage.ToStr() + ")"
     if m.gifPlayed then return
-    if ready >= m.gifEnd or ready >= 8 then Gif_Start()
+    need = Gif_MinFrames()
+    if m.gifEnd < need then need = m.gifEnd
+    if need > 0 and ready >= need then Gif_Start()
 end sub
 
 sub Gif_Start()
