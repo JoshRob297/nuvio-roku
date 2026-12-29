@@ -285,6 +285,7 @@ function Settings_Model() as object
         if mode = "classic" then layout.rows.Push(Set_Toggle("classicGradient", L("Degradado del título enfocado"), L("Muestra el fondo del título enfocado del lado derecho del inicio Clásico."), Bool_Of(Set_Pref(prefs, defaults, "classicGradient"), false)))
     end if
     layout.rows.Push(Set_Toggle("posterLabels", L("Nombres debajo de los pósteres"), L("Muestra el título debajo de los pósteres en las filas, la cuadrícula y Ver todo."), Bool_Of(Set_Pref(prefs, defaults, "posterLabels"), false)))
+    layout.rows.Push(Set_Toggle("alwaysBackdropLogo", L("Siempre fondo con logo en pósters horizontales"), L("En pósters horizontales usa el fondo del título con su logo en lugar del póster horizontal. Si no hay logo, muestra el título."), Bool_Of(Set_Pref(prefs, defaults, "alwaysBackdropLogo"), false)))
     layout.rows.Push(Set_Toggle("hideUnreleased", L("Ocultar lo que no se ha estrenado"), L("Oculta películas y series que todavía no se estrenan."), Bool_Of(Set_Pref(prefs, defaults, "hideUnreleased"), false)))
     layout.rows.Push(Set_Toggle("homeRatings", L("Calificaciones generales"), L("Muestra la calificación de IMDb en la portada del inicio. Las de MDBList siguen su propio ajuste."), Bool_Of(Set_Pref(prefs, defaults, "homeRatings"), true)))
     layout.rows.Push(Set_Toggle("cw", L("Seguir viendo"), L("Muestra la fila de lo que estás viendo."), prefs.continueWatching))
@@ -543,6 +544,8 @@ function Settings_Model() as object
     if overValue = invalid then overValue = L("Automático")
     advanced.rows.Push(Set_Row("perfProfile", L("Perfil de dispositivo"), L("Elige el perfil de rendimiento del dispositivo. Automático lo detecta según la pantalla, la memoria y los códecs. Los presupuestos de caché y concurrencia se aplican al instante; las imágenes animadas y las tarjetas expandidas pueden requerir reabrir el canal."), overValue))
     advanced.rows.Push(Set_Toggle("playerStats", L("Datos técnicos en el reproductor"), L("Muestra resolución, códec, audio y bitrate mientras ves algo."), Bool_Of(Set_Pref(prefs, defaults, "playerStats"), false)))
+    advanced.rows.Push(Set_Row("netDiagInternet", L("Probar latencia y velocidad de internet"), L("Mide la latencia y la velocidad de descarga de tu conexión."), ""))
+    advanced.rows.Push(Set_Row("netDiagStream", L("Probar velocidad del último stream"), L("Mide el tiempo de respuesta y la velocidad del último enlace reproducido."), ""))
     advanced.rows.Push(Set_Row("clearHistory", L("Borrar historial de Seguir viendo"), L("Solo de este perfil."), ""))
     advanced.rows.Push(Set_Row("phone", L("Configurar desde el celular"), "", url))
 
@@ -665,6 +668,10 @@ sub onSettingsEvent()
         PartyJoin_Open()
     else if row = "diagnostics"
         Diag_Open()
+    else if row = "netDiagInternet"
+        NetDiag_Open("internet")
+    else if row = "netDiagStream"
+        NetDiag_Open("stream")
     else if row = "nuvioLogout"
         integ.nuvioAccess = ""
         integ.nuvioRefresh = ""
@@ -724,6 +731,10 @@ sub onSettingsEvent()
     else if row = "heroSection" or row = "posterLabels" or row = "hideUnreleased"
         St_SetPref(row, not Bool_Of(St_Pref(row), row = "heroSection"))
         Home_Reload()
+    else if row = "alwaysBackdropLogo"
+        St_SetPref("alwaysBackdropLogo", not Bool_Of(St_Pref("alwaysBackdropLogo"), false))
+        applyTheme()
+        refreshSettings()
     else if row = "heroCatalogs"
         HeroCats_Open(0)
     else if row = "ambientMinutes"
@@ -1945,4 +1956,193 @@ sub onConnDone(event as object)
         if Str_Of(r.key) = "" then Toast_Show(L("Clave quitada.")) else Toast_Show(L("Tu cuenta quedó conectada."))
     end if
     focusCurrent()
+end sub
+
+
+' ---- Fase 6A: diagnostico de red (UI) ----
+sub NetDiag_Open(mode as string)
+    if m.netDiagTask <> invalid then return
+    if mode = "stream"
+        last = St_LastStream()
+        if last = invalid
+            NetDiag_ShowResult({ ok: false, cancelled: false, mode: "stream", error: "no-stream", host: "", ttfbMs: -1, mbps: 0.0, bytes: 0&, ms: 0, latencyMs: 0, latencyHost: "", latencyError: "", downloadMbps: 0.0, downloadHost: "", downloadError: "" })
+            return
+        end if
+        task = CreateObject("roSGNode", "NetDiagTask")
+        if task = invalid then return
+        task.mode = "stream"
+        task.url = last.url
+        task.headers = last.headers
+        task.profile = Perf_Profile()
+        task.observeField("result", "onNetDiagDone")
+        m.netDiagTask = task
+        task.control = "RUN"
+        NetDiag_ShowRunning("stream")
+        return
+    end if
+    task = CreateObject("roSGNode", "NetDiagTask")
+    if task = invalid then return
+    task.mode = "internet"
+    task.profile = Perf_Profile()
+    task.observeField("result", "onNetDiagDone")
+    m.netDiagTask = task
+    task.control = "RUN"
+    NetDiag_ShowRunning("internet")
+end sub
+
+sub NetDiag_Cancel()
+    if m.netDiagTask = invalid then return
+    task = m.netDiagTask
+    m.netDiagTask = invalid
+    try
+        task.unobserveField("result")
+        task.cancel = true
+    catch e
+    end try
+end sub
+
+sub NetDiag_ShowRunning(mode as string)
+    text = L("Midiendo latencia...")
+    if mode = "stream" then text = L("Midiendo el último stream...")
+    Sheet_Open({ title: L("Diagnóstico de red"), subtitle: text + chr(10) + L("Atrás para cancelar"), items: [{ id: "close", label: L("Cancelar") }] }, "netDiag", { mode: mode })
+end sub
+
+sub onNetDiagDone(event as object)
+    m.lastAct = "onNetDiagDone"
+    task = event.getRoSGNode()
+    if task = invalid or m.netDiagTask = invalid or not task.isSameNode(m.netDiagTask) then return
+    m.netDiagTask = invalid
+    try
+        task.unobserveField("result")
+    catch e
+    end try
+    r = task.result
+    if type(r) <> "roAssociativeArray"
+        r = { ok: false, cancelled: false, mode: "internet", error: "connect", host: "", ttfbMs: -1, mbps: 0.0, bytes: 0&, ms: 0, latencyMs: 0, latencyHost: "", latencyError: "connect", downloadMbps: 0.0, downloadHost: "", downloadError: "connect" }
+    end if
+    if Bool_Of(r.cancelled, false) then return
+    NetDiag_ShowResult(r)
+end sub
+
+function NetDiag_ErrText(code as string) as string
+    if code = "no-stream" then return L("Sin datos del último stream")
+    if code = "timeout" then return L("Tiempo de espera agotado")
+    if code = "connect" then return L("No se pudo conectar")
+    if code = "http" then return L("El servidor respondió con error")
+    if code = "no-data" then return L("Sin datos descargados")
+    if code = "cancelled" then return L("Prueba cancelada")
+    if code = "bad-url" then return L("URL no válida")
+    return L("No se pudo completar la prueba")
+end function
+
+sub NetDiag_ShowResult(r as object)
+    title = L("Diagnóstico de red")
+    items = []
+    if Str_Of(r.mode) = "stream"
+        host = Str_Of(r.host)
+        if not Bool_Of(r.ok, false)
+            text = L("No se pudo medir el último stream") + chr(10) + NetDiag_ErrText(Str_Of(r.error))
+            if Str_Of(r.error) = "no-stream" then text = L("Sin datos del último stream") + chr(10) + L("Reproduce algo primero para poder medir ese enlace.")
+            items.Push({ id: "close", label: L("Cerrar") })
+            Sheet_Open({ title: title, subtitle: text, items: items }, "netDiag", { mode: "stream" })
+            return
+        end if
+        items.Push({ id: "host", label: L("Host"), badge: host })
+        items.Push({ id: "ttfb", label: L("Tiempo hasta el primer byte"), badge: NetDiag_FmtMs(ToInt(r.ttfbMs, 0)) })
+        items.Push({ id: "speed", label: L("Velocidad de descarga"), badge: NetDiag_FmtMbps(r.mbps) })
+        items.Push({ id: "bytes", label: L("Datos recibidos"), badge: NetDiag_FmtBytes(r.bytes) })
+        items.Push({ id: "retry", label: L("Probar de nuevo") })
+        items.Push({ id: "close", label: L("Cerrar") })
+        Sheet_Open({ title: title, subtitle: L("Último stream") + "  ·  " + host, items: items }, "netDiag", { mode: "stream" })
+        return
+    end if
+    latOk = Str_Of(r.latencyError) = "" and Str_Of(r.latencyHost) <> ""
+    dlOk = Str_Of(r.downloadError) = "" and Str_Of(r.downloadHost) <> ""
+    if not latOk and not dlOk
+        items.Push({ id: "lat", label: L("Latencia") + "  ·  " + NetDiag_ErrText(Str_Of(r.latencyError)), badge: "" })
+        items.Push({ id: "dl", label: L("Velocidad de descarga") + "  ·  " + NetDiag_ErrText(Str_Of(r.downloadError)), badge: "" })
+        items.Push({ id: "retry", label: L("Probar de nuevo") })
+        items.Push({ id: "close", label: L("Cerrar") })
+        Sheet_Open({ title: title, subtitle: L("No se pudo medir la conexión"), items: items }, "netDiag", { mode: "internet" })
+        return
+    end if
+    if latOk
+        items.Push({ id: "lat", label: L("Latencia media") + "  ·  " + Str_Of(r.latencyHost), badge: NetDiag_FmtMs(ToInt(r.latencyMs, 0)) })
+    else
+        items.Push({ id: "lat", label: L("Latencia media") + "  ·  " + NetDiag_ErrText(Str_Of(r.latencyError)), badge: "" })
+    end if
+    if dlOk
+        items.Push({ id: "dl", label: L("Velocidad de descarga") + "  ·  " + Str_Of(r.downloadHost), badge: NetDiag_FmtMbps(r.downloadMbps) })
+        items.Push({ id: "bytes", label: L("Datos recibidos"), badge: NetDiag_FmtBytes(r.bytes) })
+    else
+        items.Push({ id: "dl", label: L("Velocidad de descarga") + "  ·  " + NetDiag_ErrText(Str_Of(r.downloadError)), badge: "" })
+    end if
+    items.Push({ id: "retry", label: L("Probar de nuevo") })
+    items.Push({ id: "close", label: L("Cerrar") })
+    Sheet_Open({ title: title, subtitle: L("Resultado"), items: items }, "netDiag", { mode: "internet" })
+end sub
+
+
+' ---- Fase 6A: copiar ajustes entre perfiles (UI) ----
+sub ProfileCopy_Open(targetId as string)
+    profiles = St_Profiles()
+    if St_ProfileIndex(profiles, targetId) < 0 then return
+    items = []
+    for each p in profiles
+        if p.id <> targetId
+            items.Push({ id: p.id, label: Str_Glyphs(Str_Of(p.name)) })
+        end if
+    end for
+    if items.Count() = 0
+        showMessage(L("Copiar ajustes a este perfil"), L("No hay otro perfil disponible."))
+        return
+    end if
+    Sheet_Open({ title: L("Copiar ajustes a este perfil"), subtitle: L("Elige el perfil de origen"), items: items }, "profileCopySource", { target: targetId })
+end sub
+
+sub ProfileCopy_Confirm(srcId as string, dstId as string, copyApi as boolean)
+    profiles = St_Profiles()
+    srcIdx = St_ProfileIndex(profiles, srcId)
+    dstIdx = St_ProfileIndex(profiles, dstId)
+    if srcIdx < 0 or dstIdx < 0 or srcId = dstId
+        focusCurrent()
+        return
+    end if
+    srcName = Str_Of(profiles[srcIdx].name)
+    dstName = Str_Of(profiles[dstIdx].name)
+    subtitle = L("Se copiarán ajustes de TV, reproducción, subtítulos, diseño e interfaz de {src} a {dst}. No se copian historial, progreso, biblioteca, addons, colecciones ni sesiones.").Replace("{src}", srcName).Replace("{dst}", dstName)
+    subtitle = subtitle + chr(10) + L("Las claves API solo se rellenan si faltan en el perfil destino y nunca sobrescriben las existentes.")
+    apiLabel = L("Claves API: no copiar")
+    if copyApi then apiLabel = L("Claves API: copiar solo faltantes")
+    items = [
+        { id: "apply", label: L("Copiar ajustes") }
+        { id: "api", label: apiLabel, checked: copyApi }
+        { id: "cancel", label: L("Cancelar") }
+    ]
+    Sheet_Open({ title: L("Copiar ajustes a este perfil"), subtitle: subtitle, items: items, focus: 0 }, "profileCopyConfirm", { src: srcId, dst: dstId, api: copyApi, target: dstId })
+end sub
+
+sub ProfileCopy_Apply(srcId as string, dstId as string, copyApi as boolean)
+    ok = Profile_CopySettings(srcId, dstId, copyApi)
+    m.stack.Clear()
+    m.list.visible = false
+    if ok
+        if St_ActiveProfile().id = dstId
+            applyTheme()
+            m.needsReload = true
+            refreshContinueRow()
+        end if
+        refreshSettings()
+        profiles = St_Profiles()
+        srcName = srcId
+        dstName = dstId
+        si = St_ProfileIndex(profiles, srcId)
+        di = St_ProfileIndex(profiles, dstId)
+        if si >= 0 then srcName = Str_Of(profiles[si].name)
+        if di >= 0 then dstName = Str_Of(profiles[di].name)
+        showMessage(L("Ajustes copiados"), L("Se copiaron los ajustes de {src} a {dst}.").Replace("{src}", srcName).Replace("{dst}", dstName))
+    else
+        refreshSettings()
+        showMessage(L("No se pudieron copiar los ajustes"), L("Inténtalo de nuevo."))
+    end if
 end sub

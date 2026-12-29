@@ -1409,6 +1409,18 @@ sub Play_Begin()
     launchAttempt()
 end sub
 
+sub Play_RememberLast(s as object, attemptUrl as string, heads as object)
+    url = attemptUrl
+    low = LCase(url)
+    if Left(low, 17) = "http://127.0.0.1:"
+        url = Str_Of(s.url)
+        heads = Stream_Heads(s, url)
+    end if
+    low = LCase(url)
+    if Left(low, 7) <> "http://" and Left(low, 8) <> "https://" then return
+    St_RememberLastStream(url, heads)
+end sub
+
 function Stream_Host(url as string) as string
     at = Instr(1, url, "//")
     if at = 0 then return ""
@@ -1630,6 +1642,7 @@ sub launchAttempt()
     content.title = m.ctx.title
     if attempt.fmt <> "" then content.streamFormat = attempt.fmt
     heads = Stream_Heads(s, attempt.url)
+    Play_RememberLast(s, attempt.url, heads)
     if heads.Count() > 0 then content.HttpHeaders = heads
     if LCase(Left(attempt.url, 6)) = "https:"
         content.HttpSendClientCertificates = true

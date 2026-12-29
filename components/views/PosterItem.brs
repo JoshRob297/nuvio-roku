@@ -34,6 +34,50 @@ sub init()
     m.landscape = false
     m.reported = false
     m.art.observeField("loadStatus", "onArtStatus")
+    m.backdropMode = false
+    m.logoArt = invalid
+    if m.global <> invalid and m.global.hasField("alwaysBackdropLogo") then m.global.observeField("alwaysBackdropLogo", "onLookChange")
+end sub
+
+function Look_BackdropEnabled() as boolean
+    if m.global = invalid then return false
+    if not m.global.hasField("alwaysBackdropLogo") then return false
+    return m.global.alwaysBackdropLogo = true
+end function
+
+function Is_Backdrop_Card(item as object) as boolean
+    if not m.landscape then return false
+    if not Look_BackdropEnabled() then return false
+    if item.hasField("heroCard") then return false
+    kind = fieldOf(item, "itemType")
+    if kind = "folder" or kind = "seeall" then return false
+    if fieldOf(item, "channelKey") <> "" then return false
+    if item.hasField("cwAt") then return false
+    if fieldOf(item, "background") = "" then return false
+    return true
+end function
+
+function Art_Url(item as object) as string
+    if m.backdropMode
+        bg = fieldOf(item, "background")
+        if bg <> "" then return bg
+    end if
+    return item.HDPosterUrl
+end function
+
+function Logo_Node() as object
+    if m.logoArt <> invalid then return m.logoArt
+    if m.cw = invalid then return invalid
+    p = m.cw.createChild("Poster")
+    if p = invalid then return invalid
+    p.loadDisplayMode = "scaleToFit"
+    p.visible = false
+    m.logoArt = p
+    return p
+end function
+
+sub onLookChange()
+    if m.top.itemContent <> invalid then onContent()
 end sub
 
 sub noteAct(name as string)
@@ -46,6 +90,10 @@ sub onArtStatus()
     if m.art.loadStatus <> "failed" then return
     item = m.top.itemContent
     if item = invalid then return
+    if m.backdropMode and m.art.uri <> item.HDPosterUrl and item.HDPosterUrl <> ""
+        m.art.uri = item.HDPosterUrl
+        return
+    end if
     if item.hasField("remote") and item.remote <> "" and Left(m.art.uri, 4) <> "http" and m.art.uri <> item.remote
         m.art.uri = item.remote
         return
@@ -115,8 +163,13 @@ sub onContent()
     onWatched()
     m.name.text = item.title
     m.retried = false
+    m.backdropMode = Is_Backdrop_Card(item)
     if item.hasField("channelKey") then m.art.loadDisplayMode = "scaleToFit" else m.art.loadDisplayMode = "scaleToZoom"
-    m.art.uri = item.HDPosterUrl
+    m.art.uri = Art_Url(item)
+    if m.logoArt <> invalid
+        m.logoArt.uri = ""
+        m.logoArt.visible = false
+    end if
     isFolder = fieldOf(item, "itemType") = "folder"
     m.body.visible = not item.hasField("heroCard")
     Under_Paint()
@@ -217,10 +270,30 @@ sub layoutCard(item as object)
     kicker = fieldOf(item, "kicker")
     subText = fieldOf(item, "subtitle")
     m.kicker.text = kicker
-    m.cardTitle.text = item.title
     m.cardSub.text = subText
     m.kicker.visible = kicker <> ""
     m.cardSub.visible = subText <> ""
+    logo = ""
+    if m.backdropMode then logo = fieldOf(item, "logo")
+    logoOn = false
+    if logo <> ""
+        node = Logo_Node()
+        if node <> invalid
+            node.uri = logo
+            node.visible = true
+            logoOn = true
+        end if
+    end if
+    if logoOn
+        m.cardTitle.visible = false
+    else
+        if m.logoArt <> invalid
+            m.logoArt.uri = ""
+            m.logoArt.visible = false
+        end if
+        m.cardTitle.text = item.title
+        m.cardTitle.visible = true
+    end if
     textW = w - pad * 2
     m.kicker.width = textW
     m.cardTitle.width = textW
@@ -230,8 +303,18 @@ sub layoutCard(item as object)
         y = y - 30
         m.cardSub.translation = [pad, y]
     end if
-    y = y - 38
-    m.cardTitle.translation = [pad, y]
+    titleY = y - 38
+    if logoOn and m.logoArt <> invalid
+        logoW = Int(w * 0.65)
+        if logoW > textW then logoW = textW
+        m.logoArt.width = logoW
+        m.logoArt.height = 64
+        m.logoArt.translation = [pad, titleY - 26]
+        y = titleY - 26
+    else
+        m.cardTitle.translation = [pad, titleY]
+        y = titleY
+    end if
     if kicker <> ""
         y = y - 30
         m.kicker.translation = [pad, y]

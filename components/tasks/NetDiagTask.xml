@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="NetDiagTask" extends="Task">
+    <interface>
+        <field id="mode" type="string" />
+        <field id="url" type="string" />
+        <field id="headers" type="array" />
+        <field id="profile" type="string" />
+        <field id="cancel" type="boolean" value="false" alwaysNotify="true" />
+        <field id="status" type="string" alwaysNotify="true" />
+        <field id="result" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/NetDiagTask.brs" />
+</component>
