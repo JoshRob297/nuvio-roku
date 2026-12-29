@@ -12,7 +12,8 @@
     "test": "node tests/run.js",
     "package": "node tools/package.mjs",
     "build": "node tools/package.mjs",
-    "ci": "npm run lint && npm run bs1140 && npm test && npm run package"
+    "ci": "npm run lint && npm run bs1140 && npm run lint:style && npm test && npm run package",
+    "lint:style": "bslint --project bsconfig.json --lintConfig bslint.json"
   },
   "devDependencies": {
     "@rokucommunity/bslint": "0.8.50",

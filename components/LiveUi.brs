@@ -53,11 +53,15 @@ sub onLiveEvent()
         end if
     else if action = "channels"
         Live_HomeRefresh()
+        Live_HomeKick(true)
         if m.settingsOpen then refreshSettings()
         if Bool_Of(m.cwHad, false) and Bool_Of(ev.loaded, false) then Progress_Soon()
     else if action = "epg"
         if m.settingsOpen then refreshSettings()
-        if Bool_Of(m.cwHad, false) and Bool_Of(ev.done, false) then Progress_Soon()
+        if Bool_Of(m.cwHad, false) and Bool_Of(ev.done, false)
+            Live_HomeKick(true)
+            Progress_Soon()
+        end if
     else if action = "watch"
         m.liveWatchOn = Bool_Of(ev.on, false)
         m.nav.visible = not (Bool_Of(m.liveWatchOn, false) or Bool_Of(m.livePanelOn, false))
@@ -214,9 +218,16 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
                 end for
             end if
             St_Set("iptvRecent_" + pid, out)
+            m.liveHomeData = invalid
+            Live_HomeKick(true)
             Toast_Show(L("Quitado de canales recientes."))
         else if choice = "fav"
-            if m.livePage <> invalid then m.livePage.command = { action: "fav", key: key }
+            if m.livePage <> invalid
+                m.livePage.command = { action: "fav", key: key }
+            else
+                Live_HomeFavToggle(key)
+                Live_HomeKick(true)
+            end if
         end if
         Live_HomeRefresh()
         focusCurrent()
@@ -715,10 +726,68 @@ function Live_Keyboard(kind as string, text as string, data as dynamic) as boole
     return false
 end function
 
+sub Live_HomeFavToggle(key as string)
+    if key = "" then return
+    cur = Iptv_HomeFavOrder()
+    out = []
+    found = false
+    for each k in cur
+        if k = key then found = true else out.Push(k)
+    end for
+    if not found then out.Push(key)
+    St_Set("iptvFavs_" + Str_Of(St_ActiveProfile().id), out)
+end sub
+
+sub Live_HomeKick(force as boolean)
+    if not Live_On() or App_Lite() then return
+    if Iptv_Lists().Count() = 0 then return
+    key = Str_Of(St_ActiveProfile().id) + "|" + Iptv_HomeSig()
+    if m.liveHomeTask <> invalid
+        if force then m.liveHomePending = true
+        return
+    end if
+    if not force and Str_Of(m.liveHomeKickKey) = key then return
+    m.liveHomeKickKey = key
+    m.liveHomeTask = CreateObject("roSGNode", "IptvTask")
+    if m.liveHomeTask = invalid then return
+    m.liveHomeTask.mode = "home"
+    m.liveHomeTask.observeField("result", "onLiveHomeDone")
+    m.liveHomeTask.control = "RUN"
+end sub
+
+sub onLiveHomeDone(event as object)
+    task = event.getRoSGNode()
+    if m.liveHomeTask = invalid or not task.isSameNode(m.liveHomeTask) then return
+    try
+        task.unobserveField("result")
+        task.control = "STOP"
+    catch e
+    end try
+    m.liveHomeTask = invalid
+    m.liveHomeData = Iptv_HomeCacheRead()
+    m.liveHomeCachePid = Str_Of(St_ActiveProfile().id)
+    if m.page = "home" then Live_HomeRefresh()
+    if Bool_Of(m.liveHomePending, false)
+        m.liveHomePending = false
+        Live_HomeKick(true)
+    end if
+end sub
+
 function Live_HomeRows() as object
     out = []
-    if m.livePage = invalid or App_Lite() then return out
-    data = m.livePage.callFunc("Live_HomeData", invalid)
+    if App_Lite() then return out
+    data = invalid
+    if m.livePage <> invalid
+        data = m.livePage.callFunc("Live_HomeData", invalid)
+    else
+        pid = Str_Of(St_ActiveProfile().id)
+        if m.liveHomeData = invalid or Str_Of(m.liveHomeCachePid) <> pid
+            m.liveHomeData = Iptv_HomeCacheRead()
+            m.liveHomeCachePid = pid
+        end if
+        data = m.liveHomeData
+        Live_HomeKick(false)
+    end if
     if type(data) <> "roAssociativeArray" then return out
     if type(data.favs) = "roArray" and data.favs.Count() > 0 then out.Push(Live_HomeRowOf(L("Canales favoritos"), data.favs))
     if type(data.recent) = "roArray" and data.recent.Count() > 0 then out.Push(Live_HomeRowOf(L("Canales recientes"), data.recent))
@@ -755,7 +824,7 @@ function Live_HomeRowOf(title as string, list as object) as object
 end function
 
 sub Live_HomeInsert(content as object, rows = invalid as dynamic)
-    if m.livePage = invalid or content = invalid then return
+    if content = invalid then return
     for i = content.getChildCount() - 1 to 0 step -1
         rw = content.getChild(i)
         if rw.hasField("key") and Str_Of(rw.key) = "live" then content.removeChildIndex(i)
@@ -787,7 +856,6 @@ function Live_HomeSig(rows as object) as string
 end function
 
 function Live_HomeOnly() as boolean
-    if m.livePage = invalid then return false
     rows = Live_HomeRows()
     if rows.Count() = 0 then return false
     content = CreateObject("roSGNode", "ContentNode")
@@ -803,7 +871,7 @@ sub Live_HomeRefresh()
 end sub
 
 sub Live_HomeRefresh_Run()
-    if m.livePage = invalid or m.homeRows = invalid then return
+    if m.homeRows = invalid then return
     content = m.homeRows.content
     if content = invalid or content.getChildCount() = 0
         if m.emptyState.visible then Live_HomeOnly()
@@ -824,7 +892,9 @@ sub Live_HomeRefresh_Run()
 end sub
 
 function Live_Select(item as object) as boolean
-    if m.livePage = invalid or not item.hasField("channelKey") then return false
+    if not item.hasField("channelKey") then return false
+    if m.livePage = invalid then Live_Ensure()
+    if m.livePage = invalid then return false
     key = Str_Of(item.channelKey)
     if key = "" then return false
     m.area = "page"

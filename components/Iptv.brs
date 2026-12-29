@@ -782,6 +782,8 @@ function Iptv_EpgParse(file as string, dir as string, wanted as object, fromT as
                     chCache[raw] = ch
                 end if
                 keep = false
+                start1 = 0
+                stop1 = 0
                 if ch <> ""
                     stop1 = Iptv_Time(Iptv_Attr(attrs, "stop"), dt)
                     if stop1 > fromT

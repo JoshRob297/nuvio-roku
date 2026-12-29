@@ -1400,6 +1400,7 @@ sub onCommand()
         m.hidden = hid
         Live_BuildGroups()
         Live_ApplyGroup(false)
+        m.top.event = { action: "channels" }
     else if action = "unhideAll"
         Iptv_SaveStore("Hidden", {})
         Iptv_SaveStore("HiddenGroups", {})
@@ -1407,6 +1408,7 @@ sub onCommand()
         m.hiddenGroups = {}
         Live_BuildGroups()
         Live_ApplyGroup(false)
+        m.top.event = { action: "channels" }
     else if action = "group"
         Groups_Command(cmd)
     else if action = "reminders"

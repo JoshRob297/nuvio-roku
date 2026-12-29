@@ -21,6 +21,8 @@ jobs:
         run: npm run lint
       - name: Gate de deuda BS1140
         run: npm run bs1140
+      - name: Lint de estilo y strictness (bslint)
+        run: npm run lint:style
       - name: Tests unitarios y validaciones estaticas
         run: npm test
       - name: Empaquetar canal (zip < 4 MiB)

@@ -78,5 +78,32 @@ sub execute()
         titles = p.titles
         if type(titles) <> "roArray" then titles = []
         m.top.result = { mode: "art", art: Iptv_Art(titles) }
+    else if mode = "home"
+        data = { fmt: 1, pid: Str_Of(St_ActiveProfile().id), sig: Iptv_HomeSig(), at: CreateObject("roDateTime").AsSeconds(), favs: [], recent: [] }
+        if Iptv_Lists().Count() > 0 and not App_Lite()
+            r = Iptv_Load(false)
+            pack = r.pack
+            if pack <> invalid and ToInt(pack.count, 0) > 0
+                favs = Iptv_HomeFavOrder()
+                recent = Iptv_HomeRecentKeys()
+                hidden = Iptv_Store("Hidden")
+                names = Iptv_Store("Names")
+                chans = Iptv_HomeChansFromPack(pack, favs, recent)
+                ids = {}
+                for each k in chans
+                    c = chans[k]
+                    e = LCase(Str_Of(c.e))
+                    if e = "" then e = LCase(Str_Of(c.n))
+                    if e <> "" then ids[e] = true
+                end for
+                guide = {}
+                if ids.Count() > 0 then guide = Iptv_Guide(ids.Keys(), ToInt(Iptv_Prefs().epgShift, 0) * 60)
+                built = Iptv_HomeDataFromChans(chans, favs, recent, hidden, names, guide, CreateObject("roDateTime").AsSeconds())
+                data.favs = built.favs
+                data.recent = built.recent
+            end if
+        end if
+        WriteAsciiFile(Iptv_HomeCachePath(), FormatJson(data))
+        m.top.result = { mode: "home", ok: true, count: data.favs.Count() + data.recent.Count() }
     end if
 end sub

@@ -306,6 +306,7 @@ const suites = [
   { name: "test_http_swr.brs", files: [...core, p("components/Http.brs"), p("components/Store.brs"), p("components/Playback.brs"), assertLib] },
   { name: "test_device_profile.brs", files: [...corePure, p("components/core/DeviceProfile.brs"), p("components/ui/Router.brs"), assertLib] },
   { name: "test_section_queue.brs", files: [...core, p("components/Store.brs"), assertLib] },
+  { name: "test_iptv_home.brs", files: [...core, p("components/IptvPrefs.brs"), assertLib] },
 ];
 
 function runSuite(suite) {
