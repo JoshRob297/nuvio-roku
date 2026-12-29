@@ -1442,23 +1442,44 @@ sub St_Bump(name = "" as string)
 end sub
 
 sub St_FileIndexSet(name as string, path as string)
-    if St_IsTask() or m.global = invalid or not m.global.hasField("storeFiles") then return
-    files = m.global.storeFiles
-    if type(files) <> "roAssociativeArray" then files = {}
-    if path = ""
-        if files.DoesExist(name) then files.Delete(name)
-    else
-        files[name] = path
-    end if
-    m.global.storeFiles = files
+    if m.global = invalid then return
+    try
+        if not m.global.hasField("storeFiles") then return
+        files = m.global.storeFiles
+        if type(files) <> "roAssociativeArray" then files = {}
+        cur = Str_Of(files[name])
+        if cur = path then return
+        if path = ""
+            if not files.DoesExist(name) then return
+            files.Delete(name)
+        else
+            files[name] = path
+        end if
+        m.global.storeFiles = files
+    catch e
+    end try
 end sub
 
+function St_IndexReady() as boolean
+    if St_IsTask() or m.global = invalid then return false
+    try
+        if not m.global.hasField("storeIndexReady") then return false
+        return m.global.storeIndexReady = true
+    catch e
+        return false
+    end try
+end function
+
 function St_FileIndexed(name as string) as string
-    if St_IsTask() or m.global = invalid or not m.global.hasField("storeIndexReady") then return ""
-    if not m.global.storeIndexReady then return ""
-    files = m.global.storeFiles
-    if type(files) <> "roAssociativeArray" then return ""
-    return Str_Of(files[name])
+    if not St_IndexReady() then return ""
+    try
+        if not m.global.hasField("storeFiles") then return ""
+        files = m.global.storeFiles
+        if type(files) <> "roAssociativeArray" then return ""
+        return Str_Of(files[name])
+    catch e
+        return ""
+    end try
 end function
 
 function St_Memo(key as string) as dynamic
@@ -1489,9 +1510,13 @@ function St_ReadFile(name as string) as dynamic
     known = St_FileIndexed(name)
     if known <> ""
         text = ReadAsciiFile(known)
-        if text <> "" then found = St_SafeJson(text)
+        if text <> ""
+            found = St_SafeJson(text)
+        else
+            St_FileIndexSet(name, "")
+        end if
     end if
-    if found = invalid
+    if found = invalid and (fs <> invalid or not St_IndexReady())
         for each path in St_FilePaths(name)
             if found = invalid
                 text = ""

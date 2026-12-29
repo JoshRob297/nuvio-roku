@@ -94,6 +94,8 @@ sub main()
     check("subdelay clamp min", St_SubDelayClamp(-200000), -180000)
     check("subdelay clamp dentro", St_SubDelayClamp(-5), -5)
     check("file paths", St_FilePaths("prefs_p1"), ["cachefs:/prefs_p1.json", "tmp:/prefs_p1.json"])
+    check("index ready false sin global", St_IndexReady(), false)
+    check("file indexed vacio sin global", St_FileIndexed("reg_settings"), "")
 
     finish()
 end sub

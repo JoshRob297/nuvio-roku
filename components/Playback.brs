@@ -9,19 +9,18 @@ end function
 
 function Player_Ensure() as dynamic
     if m.player <> invalid then return m.player
-    try
-        node = CreateObject("roSGNode", "PlayerScreen")
-    catch e
-        return invalid
-    end try
+    host = m.playerHost
+    if host = invalid then host = m.screenHost
+    node = Router_Create(host, "PlayerScreen")
     if node = invalid then return invalid
     node.id = "player"
     node.visible = false
     node.active = false
     if m.accent <> invalid then node.accent = m.accent
-    host = m.playerHost
-    if host = invalid then host = m.screenHost
-    Router_Mount(host, node)
+    if not Router_Mount(host, node)
+        Router_Detach(node)
+        return invalid
+    end if
     node.observeField("event", "onPlayerEventShell")
     video = node.video
     if video = invalid

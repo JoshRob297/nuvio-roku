@@ -36,5 +36,16 @@ sub main()
     check("router peek empty", Router_StackPeek(stack), invalid)
     check("router push invalid", Router_StackPush(invalid, { id: "x" }), false)
 
+    ' ---- Low memory event filter y guardas de montaje ----
+    check("mem event invalid", Router_IsLowMemoryEvent(invalid), false)
+    check("mem event empty AA", Router_IsLowMemoryEvent({}), false)
+    check("mem event linkStatus only", Router_IsLowMemoryEvent({ linkStatus: true }), false)
+    check("mem event normal", Router_IsLowMemoryEvent({ generalMemoryLevel: "normal" }), false)
+    check("mem event NORMAL upper", Router_IsLowMemoryEvent({ generalMemoryLevel: "NORMAL" }), false)
+    check("mem event low", Router_IsLowMemoryEvent({ generalMemoryLevel: "low" }), true)
+    check("mem event critical", Router_IsLowMemoryEvent({ generalMemoryLevel: "critical" }), true)
+    check("router isMounted invalid", Router_IsMounted(invalid), false)
+    check("router mount invalid", Router_Mount(invalid, invalid), false)
+
     finish()
 end sub

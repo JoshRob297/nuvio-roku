@@ -26,7 +26,7 @@
         <Poster id="logo" translation="[160,120]" width="620" height="180" loadWidth="620" loadHeight="200" loadDisplayMode="scaleToFit" />
         <Label id="title" translation="[160,150]" width="1000" height="150" wrap="true" maxLines="2" vertAlign="bottom" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
         <LayoutGroup id="metaRow" translation="[160,330]" layoutDirection="horiz" itemSpacings="[14]" vertAlignment="center">
-            <Poster id="imdb" width="84" height="38" uri="pkg:/images/imdb.png" />
+            <Poster id="imdb" visible="false" width="84" height="38" uri="pkg:/images/imdb.png" />
             <Label id="rating" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" />
             <Label id="metaLine" font="font:MediumSystemFont" color="0xC9C9D4FF" />
         </LayoutGroup>

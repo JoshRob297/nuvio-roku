@@ -5,6 +5,12 @@ function Auth_ShouldGate() as boolean
 end function
 
 sub Auth_Open(mode as string)
+    Auth_Ensure()
+    if not Shell_IsReal(m.auth, "AuthScreen") or not Router_IsMounted(m.auth)
+        Dbg_Log("shell auth unavailable; fallback")
+        if mode = "onboarding" then Profile_Startup()
+        return
+    end if
     m.auth.mode = mode
     url = Net_ServerUrl()
     hint = ""

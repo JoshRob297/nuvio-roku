@@ -40,6 +40,10 @@ sub init()
     m.subsWait = m.top.findNode("subsWait")
     m.streamsScreen = m.top.findNode("streamsScreen")
     m.sheet = m.top.findNode("sheet")
+    if m.sheet <> invalid
+        m.sheet.observeField("chosen", "onSheetChosen")
+        m.sheet.observeField("closed", "onSheetClosed")
+    end if
     m.toast = m.top.findNode("toast")
     m.screenHost = m.top.findNode("screenHost")
     m.playerHost = m.top.findNode("playerHost")
@@ -62,7 +66,13 @@ sub init()
     m.livePage = invalid
     m.keyboard = invalid
     m.trackAuth = invalid
-    m.profiles = Shell_Placeholder()
+    m.profiles = m.top.findNode("profiles")
+    if Shell_IsReal(m.profiles, "ProfilePicker")
+        m.profiles.visible = false
+        m.profiles.observeField("selected", "onProfileChosen")
+    else
+        m.profiles = Shell_Placeholder()
+    end if
     m.settings = Shell_Placeholder()
     m.auth = Shell_Placeholder()
     m.pinPad = Shell_Placeholder()
@@ -108,19 +118,22 @@ sub init()
     m.searchFocus = "keyboard"
     m.searchRoot = CreateObject("roSGNode", "ContentNode")
 
-    m.global.addFields({ syncDirty: 0, corners: "auto", iptvGen: 0, storeIndexReady: false, passStar: false })
-    m.global.addField("storeFiles", "assocarray", false)
-    m.global.storeFiles = {}
+    m.global.addFields({ syncDirty: 0, corners: "auto", iptvGen: 0, passStar: false })
+    if not m.global.hasField("storeIndexReady") then m.global.addField("storeIndexReady", "boolean", false)
+    if not m.global.hasField("storeFiles")
+        m.global.addField("storeFiles", "assocarray", false)
+        m.global.storeFiles = {}
+    end if
+    m.global.addField("stVer", "integer", false)
+    m.global.addField("stVerBig", "integer", false)
     m.storeIndexTask = CreateObject("roSGNode", "StoreIndexTask")
     m.storeIndexTask.observeField("result", "onStoreIndexDone")
     m.storeIndexTask.control = "RUN"
     Mask_Global()
     m.global.observeField("syncDirty", "onSyncDirty")
     m.global.addField("activity", "boolean", true)
-    m.global.addField("stVer", "integer", false)
     m.global.addField("trackPush", "integer", false)
     m.global.observeField("trackPush", "onTrackPush")
-    m.global.addField("stVerBig", "integer", false)
     m.global.observeField("activity", "Ambient_Poke")
     if m.expandEnabled
         m.global.addFields({ expandShift: 0.0, expandIndex: -1 })
@@ -219,7 +232,7 @@ sub init()
     else
         Profile_Startup()
     end if
-    if m.auth.visible or m.profiles.visible then Launch_Done()
+    if Shell_OverlayVisible(m.auth, "AuthScreen") or Shell_OverlayVisible(m.profiles, "ProfilePicker") then Launch_Done()
     startQuietSync()
     Update_Start()
     m.uiClock = CreateObject("roTimespan")
@@ -254,6 +267,25 @@ function Shell_IsReal(node as dynamic, kind as string) as boolean
         return false
     end try
 end function
+
+function Shell_OverlayVisible(node as dynamic, kind as string) as boolean
+    if not Shell_IsReal(node, kind) then return false
+    if not node.visible then return false
+    return Router_IsMounted(node)
+end function
+
+sub onScreenReady()
+    if not Bool_Of(m.top.screenReady, false) then return
+    focusCurrent()
+    fc = m.top.focusedChild
+    fdesc = "none"
+    if fc <> invalid
+        fdesc = Str_Of(fc.subtype()) + "#" + Str_Of(fc.id)
+    end if
+    pOk = Shell_OverlayVisible(m.profiles, "ProfilePicker")
+    aOk = Shell_OverlayVisible(m.auth, "AuthScreen")
+    Dbg_Log("shell ready page=" + Str_Of(m.page) + " area=" + Str_Of(m.area) + " profiles=" + pOk.ToStr() + " auth=" + aOk.ToStr() + " overlay=" + overlayOpen().ToStr() + " focus=" + fdesc)
+end sub
 
 sub Shell_CleanupHidden()
     if m.profiles <> invalid and Shell_IsReal(m.profiles, "ProfilePicker") and not m.profiles.visible then Profile_Unload()
@@ -317,7 +349,7 @@ end sub
 sub Live_Ensure()
     if m.livePage <> invalid then return
     if not Live_On() then return
-    node = CreateObject("roSGNode", "LiveScreen")
+    node = Router_Create(m.screenHost, "LiveScreen")
     if node = invalid then return
     node.id = "livePage"
     node.visible = false
@@ -341,7 +373,7 @@ end sub
 
 sub Expanded_Ensure()
     if m.expanded = invalid
-        m.expanded = CreateObject("roSGNode", "ExpandedCard")
+        m.expanded = Router_Create(m.expandedHost, "ExpandedCard")
         if m.expanded = invalid then return
         m.expanded.id = "expanded"
     end if
@@ -357,7 +389,7 @@ end sub
 
 sub Ambient_Ensure()
     if m.ambient = invalid
-        m.ambient = CreateObject("roSGNode", "AmbientMode")
+        m.ambient = Router_Create(m.overlayHost, "AmbientMode")
         if m.ambient = invalid then return
         m.ambient.id = "ambient"
         m.ambient.visible = false
@@ -379,7 +411,7 @@ end sub
 
 sub Update_Ensure()
     if m.updatePrompt = invalid
-        m.updatePrompt = CreateObject("roSGNode", "UpdatePrompt")
+        m.updatePrompt = Router_Create(m.overlayHost, "UpdatePrompt")
         if m.updatePrompt = invalid then return
         m.updatePrompt.id = "updatePrompt"
         m.updatePrompt.visible = false
@@ -401,11 +433,13 @@ end sub
 
 sub Profile_Ensure()
     if not Shell_IsReal(m.profiles, "ProfilePicker")
-        m.profiles = CreateObject("roSGNode", "ProfilePicker")
-        if m.profiles = invalid
+        node = Router_Create(m.overlayHost, "ProfilePicker")
+        if node = invalid
+            Dbg_Log("shell Profile_Ensure failed")
             m.profiles = Shell_Placeholder()
             return
         end if
+        m.profiles = node
         m.profiles.id = "profiles"
         m.profiles.visible = false
         m.profiles.observeField("selected", "onProfileChosen")
@@ -426,11 +460,13 @@ end sub
 
 sub Pin_Ensure()
     if not Shell_IsReal(m.pinPad, "ProfilePin")
-        m.pinPad = CreateObject("roSGNode", "ProfilePin")
-        if m.pinPad = invalid
+        node = Router_Create(m.overlayHost, "ProfilePin")
+        if node = invalid
+            Dbg_Log("shell Pin_Ensure failed")
             m.pinPad = Shell_Placeholder()
             return
         end if
+        m.pinPad = node
         m.pinPad.id = "pinPad"
         m.pinPad.visible = false
         m.pinPad.observeField("pin", "onPinEntered")
@@ -453,11 +489,13 @@ end sub
 
 sub Settings_Ensure()
     if not Shell_IsReal(m.settings, "SettingsScreen")
-        m.settings = CreateObject("roSGNode", "SettingsScreen")
-        if m.settings = invalid
+        node = Router_Create(m.screenHost, "SettingsScreen")
+        if node = invalid
+            Dbg_Log("shell Settings_Ensure failed")
             m.settings = Shell_Placeholder()
             return
         end if
+        m.settings = node
         m.settings.id = "settings"
         m.settings.visible = false
         m.settings.accent = Str_Of(m.accent)
@@ -483,11 +521,13 @@ end sub
 
 sub Auth_Ensure()
     if not Shell_IsReal(m.auth, "AuthScreen")
-        m.auth = CreateObject("roSGNode", "AuthScreen")
-        if m.auth = invalid
+        node = Router_Create(m.overlayHost, "AuthScreen")
+        if node = invalid
+            Dbg_Log("shell Auth_Ensure failed")
             m.auth = Shell_Placeholder()
             return
         end if
+        m.auth = node
         m.auth.id = "auth"
         m.auth.visible = false
         m.auth.observeField("event", "onAuthEvent")
@@ -515,7 +555,7 @@ sub TrackAuth_Ensure()
         end try
         return
     end if
-    m.trackAuth = CreateObject("roSGNode", "TrackAuth")
+    m.trackAuth = Router_Create(m.overlayHost, "TrackAuth")
     if m.trackAuth = invalid then return
     m.trackAuth.id = "trackAuth"
     m.trackAuth.visible = false
@@ -540,11 +580,13 @@ end function
 
 sub PartyJoin_Ensure()
     if not Shell_IsReal(m.partyJoin, "PartyJoin")
-        m.partyJoin = CreateObject("roSGNode", "PartyJoin")
-        if m.partyJoin = invalid
+        node = Router_Create(m.overlayHost, "PartyJoin")
+        if node = invalid
+            Dbg_Log("shell PartyJoin_Ensure failed")
             m.partyJoin = Shell_Placeholder()
             return
         end if
+        m.partyJoin = node
         m.partyJoin.id = "partyJoin"
         m.partyJoin.visible = false
         m.partyJoin.observeField("event", "onPartyJoinEventShell")
@@ -565,11 +607,13 @@ end sub
 
 sub PartyPanel_Ensure()
     if not Shell_IsReal(m.partyPanel, "PartyPanel")
-        m.partyPanel = CreateObject("roSGNode", "PartyPanel")
-        if m.partyPanel = invalid
+        node = Router_Create(m.overlayHost, "PartyPanel")
+        if node = invalid
+            Dbg_Log("shell PartyPanel_Ensure failed")
             m.partyPanel = Shell_Placeholder()
             return
         end if
+        m.partyPanel = node
         m.partyPanel.id = "partyPanel"
         m.partyPanel.visible = false
         m.partyPanel.observeField("event", "onPartyPanelEventShell")
@@ -590,11 +634,13 @@ end sub
 
 sub RatePanel_Ensure()
     if not Shell_IsReal(m.ratePanel, "RatePanel")
-        m.ratePanel = CreateObject("roSGNode", "RatePanel")
-        if m.ratePanel = invalid
+        node = Router_Create(m.overlayHost, "RatePanel")
+        if node = invalid
+            Dbg_Log("shell RatePanel_Ensure failed")
             m.ratePanel = Shell_Placeholder()
             return
         end if
+        m.ratePanel = node
         m.ratePanel.id = "ratePanel"
         m.ratePanel.visible = false
         m.ratePanel.observeField("result", "onRatePanel")
@@ -615,7 +661,7 @@ end sub
 
 sub Trailer_Ensure()
     if m.trailerPlayer = invalid
-        m.trailerPlayer = CreateObject("roSGNode", "TrailerPlayer")
+        m.trailerPlayer = Router_Create(m.overlayHost, "TrailerPlayer")
         if m.trailerPlayer = invalid then return
         m.trailerPlayer.id = "trailerPlayer"
         m.trailerPlayer.observeField("event", "onTrailerEventShell")
@@ -808,14 +854,19 @@ end sub
 sub showProfiles()
     Shell_CleanupHidden()
     Profile_Ensure()
-    list = []
     profiles = St_Profiles()
+    if not Shell_IsReal(m.profiles, "ProfilePicker") or not Router_IsMounted(m.profiles)
+        Dbg_Log("shell profiles unavailable; entering default profile")
+        if profiles.Count() > 0 then Profile_Enter(profiles[0].id)
+        return
+    end if
+    list = []
     for i = 0 to profiles.Count() - 1
         list.Push({ id: profiles[i].id, name: profiles[i].name, color: St_ProfileColor(i), avatar: Str_Of(profiles[i].avatar), pin: profiles[i].pin = true })
     end for
     m.profiles.profiles = list
     m.profiles.visible = true
-    if not m.pinPad.visible then m.profiles.setFocus(true)
+    if not Shell_OverlayVisible(m.pinPad, "ProfilePin") then m.profiles.setFocus(true)
 end sub
 
 sub Profile_Startup()
@@ -852,6 +903,10 @@ end sub
 
 sub Pin_Open(profile as object)
     Pin_Ensure()
+    if not Shell_IsReal(m.pinPad, "ProfilePin") or not Router_IsMounted(m.pinPad)
+        Dbg_Log("shell pinPad unavailable")
+        return
+    end if
     m.pinProfile = profile
     m.pinPad.name = Str_Of(profile.name)
     m.pinPad.error = ""
@@ -1325,21 +1380,21 @@ sub showEmptyState(addonCount as integer, failed as integer)
 end sub
 
 function overlayOpen() as boolean
-    if m.ambient <> invalid and m.ambient.active then return true
+    if m.ambient <> invalid and m.ambient.active and Router_IsMounted(m.ambient) then return true
     if m.sheet <> invalid and m.sheet.visible then return true
-    if m.ratePanel <> invalid and m.ratePanel.visible then return true
-    if m.updatePrompt <> invalid and m.updatePrompt.visible then return true
-    if m.auth <> invalid and m.auth.visible then return true
-    if m.trackAuth <> invalid and m.trackAuth.visible then return true
-    if m.partyPanel <> invalid and m.partyPanel.visible then return true
-    if m.partyJoin <> invalid and m.partyJoin.visible then return true
+    if Shell_OverlayVisible(m.ratePanel, "RatePanel") then return true
+    if m.updatePrompt <> invalid and m.updatePrompt.visible and Router_IsMounted(m.updatePrompt) then return true
+    if Shell_OverlayVisible(m.auth, "AuthScreen") then return true
+    if Shell_OverlayVisible(m.trackAuth, "TrackAuth") then return true
+    if Shell_OverlayVisible(m.partyPanel, "PartyPanel") then return true
+    if Shell_OverlayVisible(m.partyJoin, "PartyJoin") then return true
     if Player_IsOpen() then return true
-    if Bool_Of(m.trailerOpen, false) then return true
-    if m.profiles <> invalid and m.profiles.visible then return true
+    if Bool_Of(m.trailerOpen, false) and m.trailerPlayer <> invalid then return true
+    if Shell_OverlayVisible(m.profiles, "ProfilePicker") then return true
     if m.streamsOpen then return true
     if m.stack.Count() > 0 then return true
     if m.detailsOpen then return true
-    if Bool_Of(m.settingsOpen, false) then return true
+    if Bool_Of(m.settingsOpen, false) and Shell_OverlayVisible(m.settings, "SettingsScreen") then return true
     return false
 end function
 
@@ -1347,25 +1402,25 @@ sub focusCurrent()
     if Bool_Of(m.immersiveOn, false) then Hero_EndImmersive()
     if m.top.dialog <> invalid then return
     Shell_CleanupHidden()
-    if m.ambient <> invalid and m.ambient.active
+    if m.ambient <> invalid and m.ambient.active and Router_IsMounted(m.ambient)
         m.ambient.setFocus(true)
         return
     end if
-    if m.ratePanel <> invalid and m.ratePanel.visible
+    if Shell_OverlayVisible(m.ratePanel, "RatePanel")
         m.ratePanel.setFocus(true)
         return
     end if
     if m.sheet <> invalid and m.sheet.visible
         m.sheet.setFocus(true)
-    else if m.updatePrompt <> invalid and m.updatePrompt.visible
+    else if m.updatePrompt <> invalid and m.updatePrompt.visible and Router_IsMounted(m.updatePrompt)
         m.updatePrompt.setFocus(true)
-    else if m.auth <> invalid and m.auth.visible
+    else if Shell_OverlayVisible(m.auth, "AuthScreen")
         m.auth.setFocus(true)
-    else if m.trackAuth <> invalid and m.trackAuth.visible
+    else if Shell_OverlayVisible(m.trackAuth, "TrackAuth")
         m.trackAuth.setFocus(true)
-    else if m.partyPanel <> invalid and m.partyPanel.visible
+    else if Shell_OverlayVisible(m.partyPanel, "PartyPanel")
         m.partyPanel.setFocus(true)
-    else if m.partyJoin <> invalid and m.partyJoin.visible
+    else if Shell_OverlayVisible(m.partyJoin, "PartyJoin")
         m.partyJoin.setFocus(true)
     else if Bool_Of(m.trailerOpen, false) and m.trailerPlayer <> invalid
         m.trailerPlayer.setFocus(true)
@@ -1373,11 +1428,13 @@ sub focusCurrent()
         m.player.setFocus(true)
     else if m.streamsOpen and m.streamsScreen <> invalid
         m.streamsScreen.setFocus(true)
-    else if m.profiles <> invalid and m.profiles.visible
+    else if Shell_OverlayVisible(m.pinPad, "ProfilePin")
+        m.pinPad.setFocus(true)
+    else if Shell_OverlayVisible(m.profiles, "ProfilePicker")
         m.profiles.setFocus(true)
     else if m.stack.Count() > 0 and m.list <> invalid
         m.list.setFocus(true)
-    else if Bool_Of(m.settingsOpen, false) and Shell_IsReal(m.settings, "SettingsScreen")
+    else if Bool_Of(m.settingsOpen, false) and Shell_OverlayVisible(m.settings, "SettingsScreen")
         m.settings.setFocus(true)
     else if m.detailsOpen and m.details <> invalid and not m.details.visible and m.ctx <> invalid and Bool_Of(m.ctx.direct, false)
         closeDetails(true)
@@ -1402,7 +1459,7 @@ end sub
 
 sub onNavLeave()
     m.lastAct = "onNavLeave"
-    if m.settingsOpen
+    if m.settingsOpen and Shell_OverlayVisible(m.settings, "SettingsScreen")
         m.settings.setFocus(true)
         return
     end if
@@ -1417,6 +1474,10 @@ end sub
 
 sub Shell_OpenSettings()
     Settings_Ensure()
+    if not Shell_IsReal(m.settings, "SettingsScreen") or not Router_IsMounted(m.settings)
+        Dbg_Log("shell settings unavailable")
+        return
+    end if
     openSettings()
 end sub
 
@@ -1915,7 +1976,7 @@ end sub
 sub Deep_Try()
     d = m.pendingDeep
     if d = invalid then return
-    if m.profiles.visible or m.auth.visible or m.pinPad.visible or not Bool_Of(m.homeLoaded, false) then return
+    if Shell_OverlayVisible(m.profiles, "ProfilePicker") or Shell_OverlayVisible(m.auth, "AuthScreen") or Shell_OverlayVisible(m.pinPad, "ProfilePin") or not Bool_Of(m.homeLoaded, false) then return
     m.pendingDeep = invalid
     id = Str_Any(d.contentId).Trim()
     mt = LCase(Str_Any(d.mediaType))
@@ -2096,7 +2157,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         if key = "back" then cancelBusy()
         return true
     end if
-    if key = "back" and m.profiles.visible and Bool_Of(m.homeLoaded, false)
+    if key = "back" and Shell_OverlayVisible(m.profiles, "ProfilePicker") and Bool_Of(m.homeLoaded, false)
         m.profiles.visible = false
         Profile_Unload()
         focusCurrent()

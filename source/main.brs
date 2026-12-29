@@ -9,13 +9,15 @@ sub Main(args as dynamic)
         parsed = ParseJson(ReadAsciiFile("pkg:/locale/" + lang + ".json"))
         if type(parsed) = "roAssociativeArray" then table = parsed
     end if
-    screen.getGlobalNode().addFields({ uiLang: lang, i18n: table })
+    bootIdx = Index_BootStoreFiles()
+    screen.getGlobalNode().addFields({ uiLang: lang, i18n: table, storeIndexReady: bootIdx.ready, storeFiles: bootIdx.files })
 
     ' Shell unificada: MainScene resuelve perfiles low/mid/high en runtime (DeviceProfile).
     scene = screen.CreateScene("MainScene")
     if scene = invalid then scene = screen.CreateScene("MainScene")
     scene.observeField("exitApp", port)
     screen.Show()
+    scene.screenReady = true
 
     if type(args) = "roAssociativeArray" and args.addon_url <> invalid
         scene.externalInput = args
@@ -42,8 +44,10 @@ sub Main(args as dynamic)
             if msg.IsScreenClosed() then return
         else if msgType = "roSGNodeEvent"
             if msg.getField() = "exitApp" and msg.getData() = true then return
-        else if msgType = "roAppMemoryNotificationEvent" or msgType = "roDeviceInfoEvent"
+        else if msgType = "roAppMemoryNotificationEvent"
             scene.memWarning = true
+        else if msgType = "roDeviceInfoEvent"
+            if Main_IsLowMemEvent(msg.GetInfo()) then scene.memWarning = true
         else if msgType = "roInputEvent"
             info = msg.GetInfo()
             if info <> invalid and info.contentId <> invalid
@@ -75,4 +79,37 @@ function UiLanguage() as string
         if c = choice then found = c
     end for
     return found
+end function
+
+function Main_IsLowMemEvent(info as dynamic) as boolean
+    if type(info) <> "roAssociativeArray" then return false
+    if not info.DoesExist("generalMemoryLevel") then return false
+    raw = info.generalMemoryLevel
+    if raw = invalid or GetInterface(raw, "ifString") = invalid then return false
+    lvl = LCase(raw.Trim())
+    return lvl <> "" and lvl <> "normal"
+end function
+
+function Index_BootStoreFiles() as object
+    files = {}
+    ok = false
+    try
+        fs = CreateObject("roFileSystem")
+        if fs <> invalid
+            for each root in ["cachefs:/", "tmp:/"]
+                if fs.Exists(root)
+                    for each item in fs.GetDirectoryListing(root)
+                        if LCase(Right(item, 5)) = ".json"
+                            key = Left(item, Len(item) - 5)
+                            if not files.DoesExist(key) then files[key] = root + item
+                        end if
+                    end for
+                end if
+            end for
+            ok = true
+        end if
+    catch e
+        print "[boot] store preindex err: "; e.message
+    end try
+    return { files: files, ready: ok }
 end function
