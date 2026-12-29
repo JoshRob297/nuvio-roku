@@ -37,7 +37,7 @@ function I18n_ServiceTable(globalNode as dynamic, topNode as dynamic) as object
     if topNode <> invalid
         try
             rawName = topNode.subtype()
-            if type(rawName) = "roString" then name = rawName
+            if rawName <> invalid and GetInterface(rawName, "ifString") <> invalid then name = rawName
         catch e
         end try
     end if
@@ -48,7 +48,7 @@ function I18n_Subset(full as object, keys as object) as object
     out = {}
     if type(full) <> "roAssociativeArray" or type(keys) <> "roArray" then return out
     for each k in keys
-        if type(k) = "roString"
+        if k <> invalid and GetInterface(k, "ifString") <> invalid
             if full.DoesExist(k) then out[k] = full[k]
         end if
     end for

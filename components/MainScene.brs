@@ -119,12 +119,10 @@ sub init()
     m.searchRoot = CreateObject("roSGNode", "ContentNode")
 
     m.global.addFields({ syncDirty: 0, corners: "auto", iptvGen: 0, passStar: false })
-    St_IndexSeed({}, false)
+    St_IndexBootRead()
     m.global.addField("stVer", "integer", false)
     m.global.addField("stVerBig", "integer", false)
-    m.storeIndexTask = CreateObject("roSGNode", "StoreIndexTask")
-    m.storeIndexTask.observeField("result", "onStoreIndexDone")
-    m.storeIndexTask.control = "RUN"
+    Store_RefreshIndex()
     Mask_Global()
     m.global.observeField("syncDirty", "onSyncDirty")
     m.global.addField("activity", "boolean", true)
@@ -729,6 +727,14 @@ end sub
 sub onPartyPanelEventShell()
     onPartyPanelEvent()
     Shell_CleanupHidden()
+end sub
+
+sub Store_RefreshIndex()
+    if m.storeIndexTask <> invalid then return
+    m.storeIndexTask = CreateObject("roSGNode", "StoreIndexTask")
+    if m.storeIndexTask = invalid then return
+    m.storeIndexTask.observeField("result", "onStoreIndexDone")
+    m.storeIndexTask.control = "RUN"
 end sub
 
 sub onStoreIndexDone()
@@ -2023,6 +2029,7 @@ end sub
 
 sub onServerChanged()
     m.lastAct = "onServerChanged"
+    Store_RefreshIndex()
     what = m.server.changed
     if what = "search"
         if Player_IsOpen() then return
@@ -2535,6 +2542,7 @@ sub onProgressRefreshed(event as object)
     if m.progressTask = invalid or not task.isSameNode(m.progressTask) then return
     m.progressTask = invalid
     r = task.result
+    if type(r) = "roAssociativeArray" then St_ApplyFileIndex(r.files)
     if r = invalid or not Bool_Of(r.ok, false)
         m.progressFails = ToInt(m.progressFails, 0) + 1
         if m.progressFails <= 3

@@ -22,13 +22,14 @@ sub Main(args as dynamic)
             if type(keys) = "roArray"
                 part = {}
                 for each key in keys
-                    if type(key) = "roString" and table.DoesExist(key) then part[key] = table[key]
+                    if key <> invalid and GetInterface(key, "ifString") <> invalid and table.DoesExist(key) then part[key] = table[key]
                 end for
                 fields["i18n_" + ns] = part
             end if
         end for
     end if
     screen.getGlobalNode().addFields(fields)
+    Main_WriteBootIndex()
 
     ' Shell unificada: MainScene resuelve perfiles low/mid/high en runtime (DeviceProfile).
     scene = screen.CreateScene("MainScene")
@@ -107,3 +108,32 @@ function Main_IsLowMemEvent(info as dynamic) as boolean
     lvl = LCase(raw.Trim())
     return lvl <> "" and lvl <> "normal"
 end function
+
+sub Main_WriteBootIndex()
+    files = {}
+    ok = false
+    try
+        fs = CreateObject("roFileSystem")
+        if fs <> invalid
+            for each root in ["cachefs:/", "tmp:/"]
+                if fs.Exists(root)
+                    for each item in fs.GetDirectoryListing(root)
+                        if LCase(Right(item, 5)) = ".json"
+                            key = Left(item, Len(item) - 5)
+                            if key <> "nuvio_boot_idx" and not files.DoesExist(key) then files[key] = root + item
+                        end if
+                    end for
+                end if
+            end for
+            ok = true
+        end if
+    catch e
+        print "[boot] index err: "; e.message
+    end try
+    if ok
+        try
+            WriteAsciiFile("tmp:/nuvio_boot_idx.json", FormatJson({ ok: true, files: files }))
+        catch e
+        end try
+    end if
+end sub

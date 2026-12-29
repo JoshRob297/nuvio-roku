@@ -44,6 +44,9 @@ sub main()
     check("index seed sin ready conserva estado", St_IndexReady(), true)
     m.global = {}
     check("file known por indice listo", St_FileKnown("reg_c", "cachefs:/reg_c.json"), true)
+    m.stUiFsTried = true
+    m.stUiFs = invalid
+    check("file known ausente sin uiFs devuelve false", St_FileKnown("reg_no_existe", "cachefs:/reg_no_existe.json"), false)
     m.global = invalid
 
     finish()

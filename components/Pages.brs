@@ -1960,6 +1960,10 @@ sub onLiveHomeDone(event as object)
     catch e
     end try
     m.liveHomeTask = invalid
+    r = task.result
+    if type(r) = "roAssociativeArray" and Bool_Of(r.ok, false)
+        St_FileIndexSet("iptv_home_" + Str_Of(St_ActiveProfile().id), Iptv_HomeCachePath())
+    end if
     m.liveHomeData = Iptv_HomeCacheRead()
     m.liveHomeCachePid = Str_Of(St_ActiveProfile().id)
     if m.page = "home" then Live_HomeRefresh()

@@ -78,5 +78,6 @@ sub execute()
         result = Nuvio_Discover(Str_Of(p.url))
     end if
     result.mode = mode
+    result.files = St_IdxTake()
     m.top.result = result
 end sub

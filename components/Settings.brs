@@ -1159,6 +1159,7 @@ sub Sync_Handle(task as object)
     m.quietSync = false
     if not quiet then hideBusy()
     r = task.result
+    if type(r) = "roAssociativeArray" then St_ApplyFileIndex(r.files)
     toast = Bool_Of(m.syncToast, false)
     m.syncToast = false
     if not Bool_Of(r.ok, false)

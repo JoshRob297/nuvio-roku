@@ -1524,6 +1524,17 @@ sub St_IndexSeed(files as dynamic, ready = true as boolean)
     if ready then m.stIndexReady = true
 end sub
 
+sub St_IndexBootRead()
+    if St_IsTask() then return
+    St_IndexSeed({}, false)
+    raw = ReadAsciiFile("tmp:/nuvio_boot_idx.json")
+    if raw = "" then return
+    parsed = St_SafeJson(raw)
+    if type(parsed) = "roAssociativeArray" and Bool_Of(parsed.ok, false) and type(parsed.files) = "roAssociativeArray"
+        St_IndexSeed(parsed.files, true)
+    end if
+end sub
+
 function St_IndexReady() as boolean
     if St_IsTask() then return false
     return m.stIndexReady = true
@@ -1556,12 +1567,16 @@ function St_FileKnown(name as string, path as string) as boolean
     if St_IsUi() and St_IndexReady() and St_FileIndexed(name) <> "" then return true
     fs = St_Fs()
     if fs = invalid then fs = St_UiFs()
-    if fs = invalid then return true
+    if fs = invalid
+        if St_IsUi() and St_IndexReady() then return false
+        return true
+    end if
     try
         ok = fs.Exists(path)
         if ok and St_IsUi() and St_IndexReady() then St_FileIndexSet(name, path)
         return ok
     catch e
+        if St_IsUi() and St_IndexReady() then return false
         return true
     end try
 end function
@@ -1603,22 +1618,24 @@ function St_ReadFile(name as string) as dynamic
     if found = invalid
         uiFs = invalid
         if fs = invalid then uiFs = St_UiFs()
-        for each path in St_FilePaths(name)
-            if found = invalid
-                text = ""
-                if fs = invalid
-                    canRead = path <> known
-                    if canRead and uiFs <> invalid then canRead = uiFs.Exists(path)
-                    if canRead then text = ReadAsciiFile(path)
-                else if fs.Exists(path)
-                    text = ReadAsciiFile(path)
+        if fs <> invalid or uiFs <> invalid or not St_IndexReady()
+            for each path in St_FilePaths(name)
+                if found = invalid
+                    text = ""
+                    if fs = invalid
+                        canRead = path <> known
+                        if canRead and uiFs <> invalid then canRead = uiFs.Exists(path)
+                        if canRead then text = ReadAsciiFile(path)
+                    else if fs.Exists(path)
+                        text = ReadAsciiFile(path)
+                    end if
+                    if text <> ""
+                        found = St_SafeJson(text)
+                        if found <> invalid then St_FileIndexSet(name, path)
+                    end if
                 end if
-                if text <> ""
-                    found = St_SafeJson(text)
-                    if found <> invalid then St_FileIndexSet(name, path)
-                end if
-            end if
-        end for
+            end for
+        end if
     end if
     if ver >= 0 then m.stCache[name] = { ver: ver, val: found }
     return found
@@ -2001,7 +2018,7 @@ function Rate_NumId(v as dynamic) as string
     else if GetInterface(v, "ifToStr") <> invalid
         text = v.ToStr()
     end if
-    found = CreateObject("roRegex", "^\s*([0-9]+)(\.0*)?\s*$", "").Match(text)
+    found = Re_Get("^\s*([0-9]+)(\.0*)?\s*$", "").Match(text)
     if found.Count() > 1 then return found[1]
     return ""
 end function
