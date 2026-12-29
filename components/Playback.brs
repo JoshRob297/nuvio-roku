@@ -140,13 +140,6 @@ sub Player_Unload()
         catch e
         end try
     end if
-    if m.scrobbleTask <> invalid
-        try
-            m.scrobbleTask.control = "STOP"
-        catch e
-        end try
-        m.scrobbleTask = invalid
-    end if
     if m.pipeTask <> invalid then Pipe_Stop()
     if video <> invalid
         try
