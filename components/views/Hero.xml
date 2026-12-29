@@ -12,6 +12,7 @@
         <field id="muted" type="boolean" value="true" />
         <field id="immersive" type="boolean" value="false" alwaysNotify="true" />
             <function name="Hero_Local" />
+            <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />

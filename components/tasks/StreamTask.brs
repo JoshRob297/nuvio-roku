@@ -43,6 +43,7 @@ sub execute()
     m.season = season
     m.episode = episode
     m.buckets = []
+    m.earlyBuckets = []
     m.seen = {}
     m.skipped = 0
     m.done = {}
@@ -62,8 +63,10 @@ sub execute()
                 added.Push(st)
             end if
         end for
-        m.buckets.Unshift(added)
-        if added.Count() > 0 then m.top.batch = { addon: -1, count: added.Count(), streams: added, pending: m.pendingJobs }
+        if added.Count() > 0
+            m.earlyBuckets.Push(added)
+            m.top.batch = { addon: -1, count: added.Count(), streams: added, pending: m.pendingJobs }
+        end if
     end if
     vod = Vod_Streams(Str_Of(m.top.title), kind, ids)
     if vod.Count() > 0
@@ -75,7 +78,7 @@ sub execute()
             end if
         end for
         if added.Count() > 0
-            m.buckets.Unshift(added)
+            m.earlyBuckets.Push(added)
             m.top.batch = { addon: -1, count: added.Count(), streams: added, pending: m.pendingJobs }
         end if
     end if
@@ -85,6 +88,11 @@ sub execute()
     end if
 
     out = []
+    for each b in m.earlyBuckets
+        for each s in b
+            out.Push(s)
+        end for
+    end for
     for each b in m.buckets
         for each s in b
             out.Push(s)

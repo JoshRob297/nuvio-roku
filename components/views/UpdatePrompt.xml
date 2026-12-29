@@ -3,6 +3,7 @@
     <interface>
         <field id="info" type="assocarray" onChange="onInfo" />
         <field id="event" type="assocarray" alwaysNotify="true" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/UpdatePrompt.brs" />

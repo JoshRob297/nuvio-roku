@@ -1224,7 +1224,7 @@ sub onRetryTimer()
 end sub
 
 sub onWatchdog()
-    if m.playingKey = "" or m.video.content = invalid then return
+    if m.playingKey = "" or m.video = invalid or m.video.content = invalid then return
     st = m.video.state
     if st = "buffering"
         m.buffering = ToInt(m.buffering, 0) + 1

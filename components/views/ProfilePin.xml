@@ -6,6 +6,7 @@
         <field id="working" type="boolean" onChange="paintSupport" />
         <field id="pin" type="string" alwaysNotify="true" />
         <field id="cancel" type="boolean" alwaysNotify="true" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />

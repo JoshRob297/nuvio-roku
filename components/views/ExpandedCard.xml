@@ -7,6 +7,7 @@
         <field id="w" type="float" onChange="layout" />
         <field id="h" type="float" onChange="layout" />
         <field id="open" type="boolean" onChange="onOpen" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />

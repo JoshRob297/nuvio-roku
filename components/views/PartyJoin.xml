@@ -6,6 +6,7 @@
         <field id="busy" type="boolean" onChange="paint" />
         <field id="reset" type="boolean" alwaysNotify="true" onChange="onReset" />
         <field id="event" type="assocarray" alwaysNotify="true" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />

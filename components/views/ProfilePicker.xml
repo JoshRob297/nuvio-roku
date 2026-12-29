@@ -3,6 +3,7 @@
     <interface>
         <field id="profiles" type="array" onChange="build" />
         <field id="selected" type="string" alwaysNotify="true" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />

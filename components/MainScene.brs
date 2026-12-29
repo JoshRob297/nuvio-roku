@@ -260,7 +260,7 @@ sub Shell_CleanupHidden()
     if m.profiles <> invalid and Shell_IsReal(m.profiles, "ProfilePicker") and not m.profiles.visible then Profile_Unload()
     if m.settings <> invalid and Shell_IsReal(m.settings, "SettingsScreen") and not Bool_Of(m.settingsOpen, false) and not m.settings.visible then Settings_Unload()
     if m.auth <> invalid and Shell_IsReal(m.auth, "AuthScreen") and not m.auth.visible then Auth_Unload()
-    if m.trackAuth <> invalid and Shell_IsReal(m.trackAuth, "TrackAuth") and not m.trackAuth.visible then Router_Detach(m.trackAuth)
+    if m.trackAuth <> invalid and Shell_IsReal(m.trackAuth, "TrackAuth") and not m.trackAuth.visible then TrackAuth_Unload()
     if m.partyJoin <> invalid and Shell_IsReal(m.partyJoin, "PartyJoin") and not m.partyJoin.visible then PartyJoin_Unload()
     if m.partyPanel <> invalid and Shell_IsReal(m.partyPanel, "PartyPanel") and not m.partyPanel.visible then PartyPanel_Unload()
     if m.pinPad <> invalid and Shell_IsReal(m.pinPad, "ProfilePin") and not m.pinPad.visible and not Live_PageActive() then Pin_Unload()
@@ -333,6 +333,10 @@ sub Live_Unload()
     if m.livePage = invalid then return
     node = m.livePage
     m.livePage = invalid
+    try
+        node.unobserveField("event")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -367,6 +371,10 @@ sub Ambient_Unload()
     if m.ambient = invalid then return
     node = m.ambient
     m.ambient = invalid
+    try
+        node.unobserveField("closed")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -385,6 +393,10 @@ sub Update_Unload()
     if m.updatePrompt = invalid then return
     node = m.updatePrompt
     m.updatePrompt = invalid
+    try
+        node.unobserveField("event")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -406,6 +418,10 @@ sub Profile_Unload()
     if not Shell_IsReal(m.profiles, "ProfilePicker") then return
     node = m.profiles
     m.profiles = Shell_Placeholder()
+    try
+        node.unobserveField("selected")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -428,6 +444,11 @@ sub Pin_Unload()
     if not Shell_IsReal(m.pinPad, "ProfilePin") then return
     node = m.pinPad
     m.pinPad = Shell_Placeholder()
+    try
+        node.unobserveField("pin")
+        node.unobserveField("cancel")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -452,6 +473,12 @@ sub Settings_Unload()
     if not Shell_IsReal(m.settings, "SettingsScreen") then return
     node = m.settings
     m.settings = Shell_Placeholder()
+    try
+        node.unobserveField("event")
+        node.unobserveField("back")
+        node.unobserveField("leave")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -473,6 +500,10 @@ sub Auth_Unload()
     if not Shell_IsReal(m.auth, "AuthScreen") then return
     node = m.auth
     m.auth = Shell_Placeholder()
+    try
+        node.unobserveField("event")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -491,6 +522,17 @@ sub TrackAuth_Ensure()
     m.trackAuth.visible = false
     m.trackAuth.observeField("event", "onTrackAuthEvent")
     Router_Mount(m.overlayHost, m.trackAuth)
+end sub
+
+sub TrackAuth_Unload()
+    if not Local_IsRealTrackAuth() then return
+    node = m.trackAuth
+    m.trackAuth = invalid
+    try
+        node.unobserveField("event")
+    catch e
+    end try
+    Router_Detach(node)
 end sub
 
 function Local_IsRealTrackAuth() as boolean
@@ -515,6 +557,10 @@ sub PartyJoin_Unload()
     if not Shell_IsReal(m.partyJoin, "PartyJoin") then return
     node = m.partyJoin
     m.partyJoin = Shell_Placeholder()
+    try
+        node.unobserveField("event")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -536,6 +582,10 @@ sub PartyPanel_Unload()
     if not Shell_IsReal(m.partyPanel, "PartyPanel") then return
     node = m.partyPanel
     m.partyPanel = Shell_Placeholder()
+    try
+        node.unobserveField("event")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -557,6 +607,10 @@ sub RatePanel_Unload()
     if not Shell_IsReal(m.ratePanel, "RatePanel") then return
     node = m.ratePanel
     m.ratePanel = Shell_Placeholder()
+    try
+        node.unobserveField("result")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -575,6 +629,10 @@ sub Trailer_Unload()
     if m.trailerPlayer = invalid then return
     node = m.trailerPlayer
     m.trailerPlayer = invalid
+    try
+        node.unobserveField("event")
+    catch e
+    end try
     Router_Detach(node)
 end sub
 
@@ -1902,7 +1960,7 @@ sub onServerChanged()
         m.area = "page"
         Shell_ShowPage("search")
         Keyboard_Ensure()
-        m.keyboard.text = m.server.searchQuery
+        if m.keyboard <> invalid then m.keyboard.text = m.server.searchQuery
         runSearch(m.server.searchQuery)
         St_AddSearch(m.server.searchQuery)
         m.searchFocus = "results"

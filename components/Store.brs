@@ -33,19 +33,51 @@ function St_HotFile(name as string) as boolean
     return base = "cloudSpots" or base = "fmtHosts"
 end function
 
+sub St_PendingSync()
+    if St_IsTask() then return
+    if m.storeWriteTask <> invalid
+        ack = m.storeWriteTask.ack
+        if type(ack) = "roAssociativeArray"
+            applied = ToInt(ack.applied, 0)
+            if applied > ToInt(m.stAckApplied, 0)
+                m.stAckApplied = applied
+                St_OpsPrune(applied)
+            end if
+        end if
+    end if
+    if m.stPending = invalid or m.stPending.Count() = 0 then return
+    appliedNow = ToInt(m.stAckApplied, 0)
+    for each k in m.stPending.Keys()
+        entry = m.stPending[k]
+        if type(entry) = "roAssociativeArray"
+            evict = false
+            seq = ToInt(entry.seq, 0)
+            if seq > 0 and seq <= appliedNow then evict = true
+            if not evict and entry.ver <> invalid and entry.ver >= 0
+                curVer = St_Ver(St_VerField(k))
+                if curVer > entry.ver then evict = true
+            end if
+            if evict then m.stPending.Delete(k)
+        end if
+    end for
+end sub
+
 function St_HasPending(name as string) as boolean
+    St_PendingSync()
     if m.stPending = invalid then m.stPending = {}
     return m.stPending.DoesExist(name)
 end function
 
 function St_PendingValue(name as string) as dynamic
     if not St_HasPending(name) then return invalid
-    return m.stPending[name]
+    entry = m.stPending[name]
+    if type(entry) = "roAssociativeArray" and entry.DoesExist("val") then return entry.val
+    return entry
 end function
 
-sub St_PendingSet(name as string, value as dynamic)
+sub St_PendingSet(name as string, value as dynamic, seq = 0 as integer)
     if m.stPending = invalid then m.stPending = {}
-    m.stPending[name] = value
+    m.stPending[name] = { val: value, seq: seq, ver: St_Ver(St_VerField(name)) }
 end sub
 
 function St_OpKey(op as object) as string
@@ -249,9 +281,9 @@ end sub
 
 sub St_Remove(key as string)
     if St_IsUi()
-        St_PendingSet("reg_" + key, invalid)
-        St_QueueOp({ op: "delete", name: "reg_" + key })
+        seq = St_QueueOp({ op: "delete", name: "reg_" + key })
         St_Bump("reg_" + key)
+        St_PendingSet("reg_" + key, invalid, seq)
         sec = St_Section()
         if sec.Exists(key) then St_QueueRegDelete(key)
         St_TaskSend()
@@ -1424,13 +1456,14 @@ end function
 
 sub St_WriteFile(name as string, value as dynamic)
     if St_IsUi()
-        St_PendingSet(name, value)
         if St_HotFile(name)
-            St_QueueOp({ op: "file", name: name, value: value })
+            seq = St_QueueOp({ op: "file", name: name, value: value })
             St_Bump(name)
+            St_PendingSet(name, value, seq)
             St_TaskSend()
             return
         end if
+        if m.stPending <> invalid and m.stPending.DoesExist(name) then m.stPending.Delete(name)
     end if
     pt = CreateObject("roTimespan")
     St_WriteFileRun(name, value)
@@ -1572,9 +1605,9 @@ end function
 
 sub St_ClearBadges(pid as string)
     if St_IsUi()
-        St_PendingSet("badges_" + pid, invalid)
-        St_QueueOp({ op: "delete", name: "badges_" + pid })
+        seq = St_QueueOp({ op: "delete", name: "badges_" + pid })
         St_Bump()
+        St_PendingSet("badges_" + pid, invalid, seq)
         St_TaskSend()
         return
     end if

@@ -3,6 +3,7 @@
     <interface>
         <field id="data" type="assocarray" onChange="onData" />
         <field id="result" type="assocarray" alwaysNotify="true" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />

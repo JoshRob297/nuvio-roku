@@ -37,8 +37,7 @@ sub execute()
     now = St_Now()
     freshMan = Http_SwrFresh(manCache, now, 21600)
     if cache <> invalid and Http_SwrFresh(cache, now, 900)
-        Home_ServeCache(cache, addons, prefs)
-        return
+        if Home_ServeCache(cache, addons, prefs) then return
     end if
 
     initial = []

@@ -4,6 +4,7 @@
         <field id="slides" type="array" onChange="onSlides" />
         <field id="active" type="boolean" value="false" onChange="onActive" />
         <field id="closed" type="boolean" alwaysNotify="true" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/views/AmbientMode.brs" />
     <children>

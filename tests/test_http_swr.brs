@@ -84,12 +84,17 @@ sub main()
     check("op key file", St_OpKey(m.stOps["f:progress_p1"]), "f:progress_p1")
     St_OpsPrune(file)
 
-    ' ---- Overlay en memoria (lecturas ven escrituras pendientes) ----
-    St_PendingSet("reg_settings", { active: "p2" })
+    ' ---- Overlay en memoria (lecturas ven escrituras pendientes y eviccion por ack) ----
+    m.stPending = {}
+    m.stAckApplied = 0
+    St_PendingSet("reg_settings", { active: "p2" }, 5)
     check("pending existe", St_HasPending("reg_settings"), true)
     check("pending valor", St_PendingValue("reg_settings").active, "p2")
     check("readfile usa pending", St_ReadFile("reg_settings").active, "p2")
-    St_PendingSet("reg_borrado", invalid)
+    m.stAckApplied = 5
+    check("pending evictado tras ack", St_HasPending("reg_settings"), false)
+    m.stAckApplied = 0
+    St_PendingSet("reg_borrado", invalid, 0)
     check("pending borrado existe", St_HasPending("reg_borrado"), true)
     check("pending borrado readfile", St_ReadFile("reg_borrado"), invalid)
     m.stPending = {}

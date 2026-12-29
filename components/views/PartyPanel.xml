@@ -4,6 +4,7 @@
         <field id="state" type="assocarray" onChange="render" />
         <field id="accent" type="string" value="0x7C4DFFFF" />
         <field id="event" type="assocarray" alwaysNotify="true" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />

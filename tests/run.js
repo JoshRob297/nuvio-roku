@@ -189,6 +189,16 @@ function checkScriptGraph() {
     if (seen.has("UtilApp.brs") && !seen.has("I18n.brs")) {
       problems.push(`${xml.relPath}: incluye UtilApp.brs sin I18n.brs`);
     }
+    const ownBrs = xml.full.replace(/\.xml$/, ".brs");
+    if (fs.existsSync(ownBrs)) {
+      const brsSrc = fs.readFileSync(ownBrs, "utf8");
+      if (/^\s*sub\s+onUnmount\s*\(/im.test(brsSrc) && !/<function\b[^>]*\bname="onUnmount"/i.test(text)) {
+        problems.push(`${xml.relPath}: define sub onUnmount() pero falta <function name="onUnmount" /> en <interface>`);
+      }
+      if (/^\s*sub\s+onMount\s*\(/im.test(brsSrc) && !/<function\b[^>]*\bname="onMount"/i.test(text)) {
+        problems.push(`${xml.relPath}: define sub onMount() pero falta <function name="onMount" /> en <interface>`);
+      }
+    }
   }
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(root, "bsconfig.json"), "utf8"));
