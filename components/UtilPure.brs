@@ -229,35 +229,119 @@ end function
 function App_Version() as string
     return CreateObject("roAppInfo").GetVersion() + " beta"
 end function
-function Device_Can4K() as boolean
-    info = CreateObject("roDeviceInfo")
-    mode = Str_Of(info.GetVideoMode())
-    if Left(mode, 4) <> "2160" then return false
-    r = info.CanDecodeVideo({ Codec: "hevc" })
-    if type(r) = "roAssociativeArray" and r.result = false then return false
+' Fail-closed: solo un AA con result booleano true confirma soporte.
+' Cualquier API ausente, invalid, excepcion o result no-booleano => false.
+function Device_CanResult(r as dynamic) as boolean
+    if type(r) <> "roAssociativeArray" then return false
+    if not r.DoesExist("result") then return false
+    if not IsBool(r.result) then return false
+    return r.result
+end function
+' CanDecodeVideo usa claves en minusculas (compatibles con Roku OS < 14.1)
+' y devuelve AA { result: Boolean, ... }. Cualquier fallo => false.
+function Device_CanVideo(codec as string) as boolean
+    c = LCase(Str_Of(codec).Trim())
+    if c = "" then return false
+    try
+        info = CreateObject("roDeviceInfo")
+        if info = invalid then return false
+        r = info.CanDecodeVideo({ "codec": c })
+        return Device_CanResult(r)
+    catch e
+        return false
+    end try
+end function
+function Device_CanH264() as boolean
+    if Device_CanVideo("mpeg4 avc") then return true
+    return Device_CanVideo("h264")
+end function
+function Device_CanAV1() as boolean
+    return Device_CanVideo("av1")
+end function
+function Device_CanVP9() as boolean
+    return Device_CanVideo("vp9")
+end function
+' Guarda conservadora para HEVC: ademas del resultado crudo de la API,
+' exige gfx/ui validos (fail-closed) y descarta 720p/SD/directfb.
+function Device_HevcAllowed(raw as boolean, gfx as string, ui as string) as boolean
+    if not raw then return false
+    g = LCase(Str_Of(gfx).Trim())
+    u = LCase(Str_Of(ui).Trim())
+    if g = "" or g = "directfb" then return false
+    if u = "" or u = "sd" or u = "hd" then return false
     return true
 end function
+function Device_CanHevc() as boolean
+    raw = Device_CanVideo("hevc")
+    if not raw then return false
+    gfx = ""
+    ui = ""
+    try
+        info = CreateObject("roDeviceInfo")
+        if info <> invalid
+            gfx = Str_Of(info.GetGraphicsPlatform())
+            res = info.GetUIResolution()
+            if type(res) = "roAssociativeArray" and res.name <> invalid then ui = Str_Of(res.name)
+        end if
+    catch e
+        return false
+    end try
+    return Device_HevcAllowed(raw, gfx, ui)
+end function
+function Device_Can4K() as boolean
+    try
+        info = CreateObject("roDeviceInfo")
+        if info = invalid then return false
+        mode = LCase(Str_Of(info.GetVideoMode()))
+        if Left(mode, 4) <> "2160" then return false
+        return Device_CanHevc()
+    catch e
+        return false
+    end try
+end function
+function Device_DisplayProps() as object
+    try
+        props = CreateObject("roDeviceInfo").GetDisplayProperties()
+        if type(props) = "roAssociativeArray" then return props
+    catch e
+    end try
+    return {}
+end function
 function Device_CanDV() as boolean
-    props = CreateObject("roDeviceInfo").GetDisplayProperties()
+    props = Device_DisplayProps()
     if type(props) <> "roAssociativeArray" then return false
     return Bool_Of(props.DolbyVision, false)
 end function
+function Device_CanHDR10() as boolean
+    props = Device_DisplayProps()
+    if type(props) <> "roAssociativeArray" then return false
+    return Bool_Of(props.Hdr10, false) or Bool_Of(props.Hdr10Plus, false)
+end function
 function Device_Audio() as object
-    if m.audioCaps <> invalid then return m.audioCaps
-    info = CreateObject("roDeviceInfo")
-    caps = {}
-    checks = { ac3: { Codec: "ac3" }, eac3: { Codec: "eac3" }, dts: { Codec: "dts" }, truehd: { Codec: "truehd" }, multi: { Codec: "aac", ChCnt: 6 } }
-    for each key in checks
-        r = info.CanDecodeAudio(checks[key])
-        caps[key] = type(r) = "roAssociativeArray" and r.result = true
-    end for
+    if m.audioCaps <> invalid and type(m.audioCaps) = "roAssociativeArray" then return m.audioCaps
+    caps = { ac3: false, eac3: false, dts: false, truehd: false, multi: false }
+    checks = {
+        ac3: { "codec": "ac3" }
+        eac3: { "codec": "eac3" }
+        dts: { "codec": "dts" }
+        truehd: { "codec": "truehd" }
+        multi: { "codec": "aac", "chcnt": 6 }
+    }
+    try
+        info = CreateObject("roDeviceInfo")
+        if info <> invalid
+            for each key in checks
+                try
+                    caps[key] = Device_CanResult(info.CanDecodeAudio(checks[key]))
+                catch e
+                    caps[key] = false
+                end try
+            end for
+        end if
+    catch e
+    end try
     m.audioCaps = caps
     return caps
-end function
-function Device_CanHevc() as boolean
-    r = CreateObject("roDeviceInfo").CanDecodeVideo({ Codec: "hevc" })
-    if type(r) = "roAssociativeArray" and r.result = false then return false
-    return true
 end function
 function Net_Ip() as string
     info = CreateObject("roDeviceInfo")
@@ -855,11 +939,150 @@ function Perf_Light() as boolean
     m.perfLight = light
     return light
 end function
+function Perf_NormalizeOverride(v as dynamic) as string
+    s = LCase(Str_Of(v).Trim())
+    if s = "low" or s = "light" or s = "ligero" then return "low"
+    if s = "mid" or s = "normal" then return "mid"
+    if s = "high" or s = "alto" then return "high"
+    return "auto"
+end function
+function Perf_NormalizeProfile(v as dynamic) as string
+    s = LCase(Str_Of(v).Trim())
+    if s = "low" or s = "mid" or s = "high" then return s
+    return ""
+end function
+function Perf_ProfileOverride() as string
+    v = invalid
+    try
+        if m.perfProfileOverride <> invalid then v = m.perfProfileOverride
+    catch e
+        v = invalid
+    end try
+    if v = invalid or Str_Of(v).Trim() = ""
+        try
+            v = CreateObject("roRegistrySection", "nuviotv_perf").Read("perfProfileOverride")
+        catch e
+            v = invalid
+        end try
+    end if
+    return Perf_NormalizeOverride(v)
+end function
+function Perf_SafeInt(v as dynamic, fallback as integer) as integer
+    if v = invalid then return fallback
+    if IsStr(v)
+        t = v.Trim()
+        if t = "" then return fallback
+        return ToInt(t, fallback)
+    end if
+    return ToInt(v, fallback)
+end function
+' GetChannelMemoryLimit devuelve un AA (Roku OS 13+) con maxForegroundMemory,
+' maxBackgroundMemory y maxRokuManagedHeapMemory. Se acepta tambien un entero
+' legado/mock. Si el valor parece venir en bytes (> 10 GB equiv) se pasa a KB.
+function Perf_MemoryLimitKb(lim as dynamic) as integer
+    if type(lim) = "roAssociativeArray"
+        v = invalid
+        if lim.DoesExist("maxForegroundMemory") then v = lim.maxForegroundMemory
+        if v = invalid and lim.DoesExist("maxRokuManagedHeapMemory") then v = lim.maxRokuManagedHeapMemory
+        return Perf_MemoryLimitKb(v)
+    end if
+    kb = Perf_SafeInt(lim, 0)
+    if kb <= 0 then return 0
+    if kb > 10485760 then return Int(kb / 1024)
+    return kb
+end function
+' Clasificador canonico puro (compartido por DeviceProfile y tareas).
+function Perf_ClassifySpec(spec as dynamic) as string
+    if type(spec) <> "roAssociativeArray" then return "low"
+    ov = Perf_NormalizeOverride(spec.override)
+    if ov <> "auto" then return ov
+    mode = LCase(Str_Of(spec.perfMode))
+    if mode = "light" then return "low"
+    if Bool_Of(spec.lite, false) then return "low"
+    gfx = LCase(Str_Of(spec.gfx))
+    ui = LCase(Str_Of(spec.ui))
+    mem = Perf_SafeInt(spec.memLimitKb, 0)
+    pct = Perf_SafeInt(spec.memPct, -1)
+    lvl = LCase(Str_Of(spec.memLevel))
+    detected = invalid
+    glish = (gfx = "opengl" or gfx = "opengles" or gfx = "opengl es" or gfx = "opengl-es")
+    if gfx = "directfb" then detected = "low"
+    if ui = "sd" or ui = "hd" then detected = "low"
+    if mem > 0 and mem < 92160 then detected = "low"
+    if lvl = "low" or lvl = "critical" then detected = "low"
+    if pct >= 92 then detected = "low"
+    if detected = invalid
+        if gfx = "" and ui = "" and mem <= 0 then detected = "low"
+    end if
+    if detected = invalid and glish and mem >= 184320 then detected = "high"
+    if detected = invalid and glish then detected = "mid"
+    if detected = invalid and mem >= 90000 then detected = "mid"
+    if detected = invalid then detected = "low"
+    if mode = "normal" and detected = "low" then return "mid"
+    return detected
+end function
+' Deteccion basica sin codecs (disponible en Tasks y MainScene via UtilPure).
+function Perf_DetectBasic() as object
+    spec = { gfx: "", ui: "", memLimitKb: 0, memAvailKb: 0, memPct: -1, memLevel: "", perfMode: "auto", lite: false, override: "auto" }
+    try
+        m0 = Perf_Mode()
+        if m0 <> invalid and Str_Of(m0) <> "" then spec.perfMode = Str_Of(m0)
+    catch e
+    end try
+    try
+        if App_Lite() then spec.lite = true
+    catch e
+    end try
+    try
+        di = CreateObject("roDeviceInfo")
+        if di <> invalid
+            gfx = di.GetGraphicsPlatform()
+            if gfx <> invalid then spec.gfx = Str_Of(gfx)
+            res = di.GetUIResolution()
+            if type(res) = "roAssociativeArray" and res.name <> invalid then spec.ui = Str_Of(res.name)
+            try
+                lvl = di.GetGeneralMemoryLevel()
+                if lvl <> invalid then spec.memLevel = Str_Of(lvl)
+            catch e
+            end try
+        end if
+    catch e
+    end try
+    try
+        mon = CreateObject("roAppMemoryMonitor")
+        if mon <> invalid
+            spec.memLimitKb = Perf_MemoryLimitKb(mon.GetChannelMemoryLimit())
+            avail = mon.GetChannelAvailableMemory()
+            if avail <> invalid then spec.memAvailKb = Perf_SafeInt(avail, 0)
+            pct = mon.GetMemoryLimitPercent()
+            if pct <> invalid then spec.memPct = Perf_SafeInt(pct, -1)
+        end if
+    catch e
+    end try
+    spec.override = Perf_ProfileOverride()
+    return spec
+end function
+' Perfil efectivo para tareas y presupuestos (sin depender de DeviceProfile.brs).
+function Perf_Profile() as string
+    p = invalid
+    try
+        if m.perfProfile <> invalid then p = Perf_NormalizeProfile(m.perfProfile)
+    catch e
+        p = invalid
+    end try
+    if p <> invalid and p <> "" then return p
+    return Perf_ClassifySpec(Perf_DetectBasic())
+end function
 function Perf_Slots(n as integer) as integer
-    if not Perf_Light() then return n
-    k = Int(n / 2)
-    if k < 2 then k = 2
-    return k
+    if n < 1 then return 1
+    p = Perf_Profile()
+    if p = "low"
+        k = Int(n / 2)
+        if k < 2 then k = 2
+        if k > n then k = n
+        return k
+    end if
+    return n
 end function
 function Dbg_Mem() as string
     try

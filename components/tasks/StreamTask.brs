@@ -84,7 +84,7 @@ sub execute()
     end if
 
     if urls.Count() > 0
-        Http_FetchHook(urls, 10000, 0, 6, Stream_HttpHook)
+        Http_FetchHook(urls, 10000, 0, Perf_Slots(6), Stream_HttpHook)
     end if
 
     out = []

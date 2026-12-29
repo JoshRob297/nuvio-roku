@@ -21,11 +21,12 @@ function TypePlural(kind as string) as string
 end function
 function Device_AudioSummary() as string
     caps = Device_Audio()
+    if type(caps) <> "roAssociativeArray" then caps = {}
     names = [["multi", "5.1"], ["ac3", "Dolby Digital"], ["eac3", "Dolby Digital Plus"], ["dts", "DTS"], ["truehd", "TrueHD"]]
     yes = [L("Estéreo")]
     no = []
     for each n in names
-        if caps[n[0]] then yes.Push(n[1]) else no.Push(n[1])
+        if Bool_Of(caps[n[0]], false) then yes.Push(n[1]) else no.Push(n[1])
     end for
     text = L("Sí: ") + yes.Join(", ")
     if no.Count() > 0 then text = text + "  ·  " + L("No: ") + no.Join(", ")
@@ -41,7 +42,7 @@ function Device_Summary() as string
     dv = L("No")
     if Device_CanDV() then dv = L("Sí")
     free = CreateObject("roRegistry").GetSpaceAvailable()
-    return L("Espacio libre: ") + free.ToStr() + " bytes  ·  Roku " + Str_Of(info.GetModelDisplayName()) + " (" + Str_Of(info.GetModel()) + ")  ·  " + Str_Of(info.GetVideoMode()) + "  ·  UI " + ui + "  ·  HEVC: " + hevc + "  ·  Dolby Vision: " + dv
+    return L("Espacio libre: ") + free.ToStr() + " bytes  ·  Roku " + Str_Of(info.GetModelDisplayName()) + " (" + Str_Of(info.GetModel()) + ")  ·  " + Str_Of(info.GetVideoMode()) + "  ·  UI " + ui + "  ·  HEVC: " + hevc + "  ·  Dolby Vision: " + dv + "  ·  profile=" + Perf_Profile() + " (" + Perf_ProfileOverride() + ")"
 end function
 function Lang_Name(code as string) as string
     norm = Lang_Norm(code)

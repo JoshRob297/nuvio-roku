@@ -269,6 +269,14 @@ sub Perf_Learn()
     St_TaskSend()
 end sub
 
+' Override manual de DeviceProfile (auto/low/mid/high) persistido por cola async.
+sub Perf_SetProfileOverride(mode as string)
+    p = Perf_NormalizeOverride(mode)
+    m.perfProfileOverride = p
+    St_QueueSectionReg("nuviotv_perf", "perfProfileOverride", p)
+    St_TaskSend()
+end sub
+
 function St_Get(key as string, fallback as dynamic) as dynamic
     sec = St_Section()
     if St_HasPending("reg_" + key)

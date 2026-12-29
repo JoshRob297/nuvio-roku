@@ -127,14 +127,14 @@ end function
 function Set_DeviceInfo() as object
     if m.setDevice <> invalid then return m.setDevice
     dev = CreateObject("roDeviceInfo")
-    props = dev.GetDisplayProperties()
-    hdr = false
-    if type(props) = "roAssociativeArray" then hdr = Bool_Of(props.Hdr10, false)
+    snap = DP_Snapshot()
+    hdr = Bool_Of(snap.hdr10, false)
     yes = L("Sí")
     no = L("No")
-    name = Str_Of(dev.GetModelDisplayName()) + " (" + Str_Of(dev.GetModel()) + ")  ·  " + L("Modo de video: ") + Str_Of(dev.GetVideoMode())
+    name = Str_Of(dev.GetModelDisplayName()) + " (" + Str_Of(dev.GetModel()) + ")  ·  " + L("Modo de video: ") + Str_Of(dev.GetVideoMode()) + "  ·  " + L("Perfil de dispositivo") + ": " + Str_Of(snap.profile)
     formats = "HEVC: " + Set_YesNo(Device_CanHevc(), yes, no) + "  ·  HDR10: " + Set_YesNo(hdr, yes, no) + "  ·  Dolby Vision: " + Set_YesNo(Device_CanDV(), yes, no) + "  ·  4K: " + Set_YesNo(Device_Can4K(), yes, no)
-    m.setDevice = { name: name, formats: formats, audio: Device_AudioSummary() }
+    audio = Device_AudioSummary()
+    m.setDevice = { name: name, formats: formats, audio: audio }
     return m.setDevice
 end function
 
@@ -162,6 +162,7 @@ end sub
 function Diag_Info() as object
     dev = CreateObject("roDeviceInfo")
     app = CreateObject("roAppInfo")
+    snap = DP_Detect()
     out = []
     edition = L("Normal")
     if App_Edition() = "iptv" then edition = "IPTV"
@@ -169,25 +170,22 @@ function Diag_Info() as object
     origin = L("Tienda de Roku")
     if app.IsDev() then origin = "Sideload"
     out.Push([L("Versión"), App_Version() + "  ·  " + edition + "  ·  " + origin])
-    out.Push(["Roku", Str_Of(dev.GetModelDisplayName()) + " (" + Str_Of(dev.GetModel()) + ")"])
-    os = dev.GetOSVersion()
-    if type(os) = "roAssociativeArray" then out.Push(["Roku OS", Str_Of(os.major) + "." + Str_Of(os.minor) + " build " + Str_Of(os.build)])
-    kind = L("Reproductor")
-    if Screen_IsTv() then kind = "Roku TV"
-    out.Push([L("Tipo"), kind])
-    out.Push([L("Modo de video"), Str_Of(dev.GetVideoMode()) + "  ·  " + Str_Of(dev.GetDisplayType())])
+    kind = "STB"
+    if Str_Of(snap.modelType) = "TV" or Screen_IsTv() then kind = "TV"
+    out.Push(["Roku", Str_Of(snap.modelName) + " (" + Str_Of(snap.model) + ")  ·  " + kind])
+    osText = Str_Of(snap.os)
+    if Str_Of(snap.osBuild) <> "" then osText = osText + " build " + Str_Of(snap.osBuild)
+    if osText <> "" then out.Push(["Roku OS", osText])
+    out.Push([L("Perfil de dispositivo"), "detectado=" + Str_Of(snap.detected) + "  ·  override=" + Str_Of(snap.override) + "  ·  activo=" + Str_Of(snap.profile)])
+    out.Push([L("Modo de video"), Str_Of(snap.videoMode) + "  ·  " + Str_Of(snap.displayType) + "  ·  UI " + Str_Of(snap.ui) + "  ·  gfx=" + Str_Of(snap.gfx)])
     net = Str_Of(dev.GetConnectionType())
     if net = "WiFiConnection" then net = "Wi-Fi"
     if net = "WiredConnection" then net = L("Cable")
     if net = "" then net = L("Sin conexión")
     out.Push([L("Red"), net + "  ·  " + Net_Ip()])
-    level = ""
-    try
-        level = "  ·  " + Str_Of(dev.GetGeneralMemoryLevel())
-    catch e
-        level = ""
-    end try
-    out.Push([L("Memoria libre"), Mem_FreeMb().ToStr() + " MB" + level])
+    memText = Perf_SafeInt(snap.memAvailKb, 0).ToStr() + " KB  ·  " + Perf_SafeInt(snap.memPct, -1).ToStr() + "%  ·  " + Str_Of(snap.memLevel)
+    if Perf_SafeInt(snap.memLimitKb, 0) > 0 then memText = memText + "  ·  max=" + Perf_SafeInt(snap.memLimitKb, 0).ToStr() + " KB"
+    out.Push([L("Memoria libre"), memText])
     try
         up = Int(CreateObject("roAppManager").GetUptime().TotalSeconds() / 60)
         out.Push([L("App abierta hace"), up.ToStr() + " min"])
@@ -201,7 +199,9 @@ function Diag_Info() as object
     out.Push([L("Cuenta de Nuvio"), Set_YesNo(integ.nuvioAccess <> "", yes, no)])
     out.Push([L("Perfil"), Str_Of(St_ActiveProfile().name)])
     out.Push([L("Complementos"), St_Addons().Count().ToStr()])
-    out.Push(["HEVC / 4K", Set_YesNo(Device_CanHevc(), yes, no) + " / " + Set_YesNo(Device_Can4K(), yes, no)])
+    out.Push([L("Formatos compatibles"), "HEVC: " + Set_YesNo(Bool_Of(snap.hevc, false), yes, no) + "  ·  4K: " + Set_YesNo(Bool_Of(snap.k4, false), yes, no) + "  ·  HDR10: " + Set_YesNo(Bool_Of(snap.hdr10, false), yes, no) + "  ·  DV: " + Set_YesNo(Bool_Of(snap.dv, false), yes, no)])
+    out.Push(["Video", "H.264: " + Set_YesNo(Bool_Of(snap.h264, false), yes, no) + "  ·  AV1: " + Set_YesNo(Bool_Of(snap.av1, false), yes, no) + "  ·  VP9: " + Set_YesNo(Bool_Of(snap.vp9, false), yes, no)])
+    out.Push(["Audio", Device_AudioSummary()])
     return out
 end function
 
@@ -536,6 +536,11 @@ function Settings_Model() as object
     if perfMode = "auto" and Perf_Light() then perfValue = perfValue + " (" + L("ligero") + ")"
     if App_Lite() then perfValue = perfNames.light
     advanced.rows.Push(Set_Row("perfMode", L("Modo de rendimiento"), L("Ligero descarga menos cosas a la vez y prepara menos pósters por adelantado, para Roku más lentos. No cambia la calidad de imagen ni de video. Automático lo activa solo si tu Roku se traba seguido."), perfValue))
+    over = Perf_ProfileOverride()
+    overNames = { auto: L("Automático"), low: L("Ligero"), mid: L("Normal"), high: L("Alto") }
+    overValue = overNames[over]
+    if overValue = invalid then overValue = L("Automático")
+    advanced.rows.Push(Set_Row("perfProfile", L("Perfil de dispositivo"), L("Elige el perfil de rendimiento del dispositivo. Automático lo detecta según la pantalla, la memoria y los códecs. Los presupuestos de caché y concurrencia se aplican al instante; las imágenes animadas y las tarjetas expandidas pueden requerir reabrir el canal."), overValue))
     advanced.rows.Push(Set_Toggle("playerStats", L("Datos técnicos en el reproductor"), L("Muestra resolución, códec, audio y bitrate mientras ves algo."), Bool_Of(Set_Pref(prefs, defaults, "playerStats"), false)))
     advanced.rows.Push(Set_Row("clearHistory", L("Borrar historial de Seguir viendo"), L("Solo de este perfil."), ""))
     advanced.rows.Push(Set_Row("phone", L("Configurar desde el celular"), "", url))
@@ -683,6 +688,11 @@ sub onSettingsEvent()
         refreshSettings()
     else if row = "perfMode"
         Perf_SetMode(Set_Cycle(["auto", "light", "normal"], Perf_Mode()))
+        refreshSettings()
+    else if row = "perfProfile"
+        Perf_SetProfileOverride(Set_Cycle(["auto", "low", "mid", "high"], Perf_ProfileOverride()))
+        m.setDevice = invalid
+        Profile_Reapply()
         refreshSettings()
     else if row = "corners"
         st = St_Settings()

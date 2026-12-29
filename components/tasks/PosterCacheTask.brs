@@ -2,11 +2,27 @@ sub init()
     m.top.functionName = "execute"
 end sub
 
+function Pc_Profile() as string
+    try
+        sec = CreateObject("roRegistrySection", "nuviotv_perf")
+        p = LCase(sec.Read("profile").Trim())
+        if p = "low" or p = "mid" or p = "high" then return p
+    catch e
+    end try
+    return "low"
+end function
+
 function Pc_MaxFiles() as integer
+    p = Pc_Profile()
+    if p = "high" then return 400
+    if p = "mid" then return 250
     return 120
 end function
 
 function Pc_MaxAge() as integer
+    p = Pc_Profile()
+    if p = "high" then return 14 * 86400
+    if p = "mid" then return 10 * 86400
     return 7 * 86400
 end function
 

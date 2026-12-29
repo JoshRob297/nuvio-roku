@@ -1337,5 +1337,8 @@
  "Tienda de Roku": "Roku Kanal Ma\u011fazas\u0131",
  "Todav\u00eda no hay nada registrado.": "Hen\u00fcz kay\u0131t yok.",
  "Versi\u00f3n": "S\u00fcr\u00fcm",
- "l\u00edneas": "sat\u0131r"
+ "l\u00edneas": "sat\u0131r",
+ "Perfil de dispositivo": "Cihaz profili",
+ "Alto": "Y\u00fcksek",
+ "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Cihaz\u0131n performans profilini se\u00e7er. Otomatik, ekran, bellek ve kodeklere g\u00f6re alg\u0131lar. \u00d6nbellek ve e\u015fzamanl\u0131l\u0131k b\u00fct\u00e7eleri an\u0131nda uygulan\u0131r; hareketli g\u00f6r\u00fcnt\u00fcler ve geni\u015fletilmi\u015f kartlar kanal\u0131n yeniden a\u00e7\u0131lmas\u0131n\u0131 gerektirebilir."
 }

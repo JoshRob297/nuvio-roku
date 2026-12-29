@@ -54,6 +54,7 @@ sub init()
     ' Perfil de hardware antes de crear campos opcionales de GPU/memoria.
     m.global.addFields({ accent: "0x7C4DFFFF", clock24: false })
     m.perfProfile = DP_Apply(m.global)
+    m.budget = DP_Budget(m.perfProfile)
     m.gifsEnabled = m.perfProfile <> "low"
     m.expandEnabled = Router_CanExpand(m.perfProfile)
     m.searchDraft = ""
@@ -123,6 +124,7 @@ sub init()
     m.global.addField("stVer", "integer", false)
     m.global.addField("stVerBig", "integer", false)
     Store_RefreshIndex()
+    Profile_Persist(m.perfProfile)
     Mask_Global()
     m.global.observeField("syncDirty", "onSyncDirty")
     m.global.addField("activity", "boolean", true)
@@ -753,17 +755,75 @@ sub onStoreIndexDone()
 end sub
 
 
+function Profile_MemTight() as boolean
+    try
+        if m.memTightClock = invalid then m.memTightClock = CreateObject("roTimespan")
+        now = m.memTightClock.TotalMilliseconds()
+        if m.memTightAt <> invalid and now - ToInt(m.memTightAt, 0) < 5000 then return Bool_Of(m.memTightVal, false)
+        m.memTightAt = now
+        m.memTightVal = DP_MemTightLive()
+        return m.memTightVal
+    catch e
+        return false
+    end try
+end function
+
+sub Profile_TrimMemory()
+    if m.memTightClock = invalid then m.memTightClock = CreateObject("roTimespan")
+    now = m.memTightClock.TotalMilliseconds()
+    if m.memTrimAt <> invalid and now - ToInt(m.memTrimAt, 0) < 15000 then return
+    m.memTrimAt = now
+    Poster_Stop()
+    m.metaCache = {}
+    m.metaCacheCount = 0
+    m.logoCache = {}
+    m.posterMap = {}
+    m.posterOrder = []
+    Dbg_Log("memory trim proactive" + Dbg_Mem() + " profile=" + Str_Of(m.perfProfile))
+end sub
+
+sub Profile_Persist(p as string)
+    prof = Perf_NormalizeProfile(p)
+    if prof = "" then prof = "low"
+    if Str_Of(m.profilePersisted) = prof then return
+    m.profilePersisted = prof
+    try
+        St_QueueSectionReg("nuviotv_perf", "profile", prof)
+        St_TaskSend()
+    catch e
+    end try
+end sub
+
+sub Profile_Reapply()
+    old = Str_Of(m.perfProfile)
+    m.perfProfile = DP_Apply(m.global)
+    m.budget = DP_Budget(m.perfProfile)
+    m.gifsEnabled = m.perfProfile <> "low"
+    m.expandEnabled = Router_CanExpand(m.perfProfile)
+    if m.uiWatch <> invalid
+        if m.perfProfile = "low"
+            m.uiWatch.control = "stop"
+        else if m.uiWatch.control <> "start"
+            m.uiWatch.control = "start"
+        end if
+    end if
+    m.gifUrl = ""
+    Gif_Hide()
+    hideExpanded()
+    Profile_Persist(m.perfProfile)
+    Dbg_Log("profile " + old + " -> " + Str_Of(m.perfProfile) + " override=" + Perf_ProfileOverride() + " detected=" + Str_Of(DP_Snapshot().detected))
+end sub
+
 sub Log_Start()
     dev = CreateObject("roDeviceInfo")
     os = dev.GetOSVersion()
     osText = ""
     if type(os) = "roAssociativeArray" then osText = Str_Of(os.major) + "." + Str_Of(os.minor) + "." + Str_Of(os.revision)
+    spec = DP_Snapshot()
     mem = Dbg_Mem()
-    mon = CreateObject("roAppMemoryMonitor")
-    if mon <> invalid then mem = mem + " limit=" + Str_Any(mon.GetChannelMemoryLimit()) + " used=" + Str_Any(mon.GetMemoryLimitPercent()) + "%"
     lite = ""
     if App_Lite() then lite = " lite"
-    Dbg_Log("start " + App_Version() + " " + App_Edition() + lite + "  " + Str_Of(dev.GetModelDisplayName()) + " (" + Str_Of(dev.GetModel()) + ")  os=" + osText + "  gfx=" + Str_Of(dev.GetGraphicsPlatform()) + "  profile=" + Str_Of(m.perfProfile) + "  light=" + Perf_Light().ToStr() + " mode=" + Perf_Mode() + mem)
+    Dbg_Log("start " + App_Version() + " " + App_Edition() + lite + "  " + Str_Of(dev.GetModelDisplayName()) + " (" + Str_Of(dev.GetModel()) + ")  os=" + osText + "  gfx=" + Str_Of(dev.GetGraphicsPlatform()) + "  profile=" + Str_Of(m.perfProfile) + "  detected=" + Str_Of(spec.detected) + "  override=" + Str_Of(spec.override) + "  light=" + Perf_Light().ToStr() + " mode=" + Perf_Mode() + mem + " limitKb=" + Perf_SafeInt(spec.memLimitKb, 0).ToStr() + " availKb=" + Perf_SafeInt(spec.memAvailKb, 0).ToStr() + " used=" + Perf_SafeInt(spec.memPct, -1).ToStr() + "% level=" + Str_Of(spec.memLevel) + " hevc=" + DP_BoolText(spec.hevc) + " 4k=" + DP_BoolText(spec.k4))
 end sub
 
 sub onSyncDirty()
@@ -1144,14 +1204,15 @@ end sub
 
 sub Poster_Cache(root as object, center = 0 as integer)
     if root = invalid then return
-    light = Perf_Light()
-    perRow = 12
-    before = 1
-    after = 4
-    if light
-        perRow = 8
+    budget = m.budget
+    if type(budget) <> "roAssociativeArray" then budget = DP_Budget(m.perfProfile)
+    perRow = ToInt(budget.posterPerRow, 8)
+    before = ToInt(budget.posterBefore, 0)
+    after = ToInt(budget.posterAfter, 2)
+    if Profile_MemTight()
+        perRow = 5
         before = 0
-        after = 2
+        after = 1
     end if
     first = center - before
     if first < 0 then first = 0
@@ -1169,7 +1230,7 @@ sub Poster_Cache(root as object, center = 0 as integer)
     Poster_Stop()
     m.posterTask = CreateObject("roSGNode", "PosterCacheTask")
     m.posterTask.urls = urls
-    m.posterTask.slots = Perf_Slots(3)
+    m.posterTask.slots = ToInt(budget.posterSlots, 2)
     m.posterTask.observeField("result", "onPosterCache")
     m.posterTask.control = "RUN"
 end sub
@@ -1213,7 +1274,11 @@ sub onPosterCache(event as object)
         if not m.posterMap.DoesExist(k) then m.posterOrder.Push(k)
         m.posterMap[k] = found[k]
     end for
-    while m.posterOrder.Count() > 160
+    budget = m.budget
+    if type(budget) <> "roAssociativeArray" then budget = DP_Budget(m.perfProfile)
+    maxPosters = ToInt(budget.posterMap, 160)
+    if maxPosters < 10 then maxPosters = 10
+    while m.posterOrder.Count() > maxPosters
         old = m.posterOrder.Shift()
         if m.posterMap.DoesExist(old) then m.posterMap.Delete(old)
     end while
@@ -1565,14 +1630,19 @@ sub onHeroDelay()
     if rows = invalid then return
     showHeroFor(getRowItem(rows, rows.rowItemFocused))
     if m.area = "page"
-        Hero_Prefetch(rows)
-        Poster_Follow(rows)
+        if Profile_MemTight()
+            Profile_TrimMemory()
+        else
+            Hero_Prefetch(rows)
+            Poster_Follow(rows)
+        end if
     end if
 end sub
 
 sub Hero_Prefetch(rows as object)
     focus = rows.rowItemFocused
     if type(focus) <> "roArray" or focus.Count() < 2 or rows.content = invalid then return
+    if Profile_MemTight() then return
     items = []
     row = rows.content.getChild(focus[0])
     if row <> invalid
@@ -1583,6 +1653,13 @@ sub Hero_Prefetch(rows as object)
     end if
     below = rows.content.getChild(focus[0] + 1)
     if below <> invalid and below.getChildCount() > 0 then items.Push(below.getChild(0))
+    budget = m.budget
+    if type(budget) <> "roAssociativeArray" then budget = DP_Budget(m.perfProfile)
+    maxItems = ToInt(budget.prefetchMax, 2)
+    if maxItems < 1 then maxItems = 1
+    while items.Count() > maxItems
+        items.Pop()
+    end while
     preload = []
     queue = []
     for each item in items
@@ -1841,7 +1918,7 @@ function heroData(item as object, meta as dynamic) as object
     if item.videoId <> "" and item.episodeLabel <> "" then metaLine = item.metaLine
     if item.hasField("badge") and item.badge <> "" then metaLine = Cw_HeroLine(item, meta)
     if not Bool_Of(St_Pref("homeRatings"), true) then rating = ""
-    return { title: title, logo: Img_Sized(Str_Of(logo), "w500"), background: Img_Sized(Str_Of(background), "w1280"), rating: rating, metaLine: metaLine, description: description }
+    return { title: title, logo: Img_Sized(Str_Of(logo), DP_ImageSize("logo", m.perfProfile)), background: Img_Sized(Str_Of(background), DP_ImageSize("background", m.perfProfile)), rating: rating, metaLine: metaLine, description: description }
 end function
 
 function Cw_HeroLine(item as object, meta as dynamic) as string
@@ -1907,7 +1984,11 @@ sub onHeroMeta(event as object)
 end sub
 
 sub cacheMeta(id as string, meta as object)
-    if m.metaCacheCount > 80
+    budget = m.budget
+    if type(budget) <> "roAssociativeArray" then budget = DP_Budget(m.perfProfile)
+    maxMeta = ToInt(budget.metaCache, 80)
+    if maxMeta < 10 then maxMeta = 10
+    if m.metaCacheCount > maxMeta
         m.metaCache = {}
         m.metaCacheCount = 0
     end if
@@ -1969,9 +2050,11 @@ sub onMemWarning()
     if m.player <> invalid and Bool_Of(m.playerCleanupPending, false) and not Player_IsOpen() then Player_Unload()
     if m.perfProfile <> "low"
         m.perfProfile = "low"
+        m.budget = DP_Budget("low")
         m.expandEnabled = false
         m.gifsEnabled = false
         if m.global.hasField("perfProfile") then m.global.perfProfile = "low"
+        Profile_Persist("low")
         Gif_Hide()
     end if
     Dbg_Log("memory released" + Dbg_Mem() + " profile=" + Str_Of(m.perfProfile))
@@ -2299,7 +2382,7 @@ sub openExpanded(rows as object, item as object, meta as dynamic)
         end for
     end if
     if m.global.hasField("expandIndex") then m.global.setField("expandIndex", idx)
-    m.expanded.data = { x: x, y: rect.y, h: h, fromW: rect.w, toW: toW, background: background, logo: Logo_Local(Img_Sized(Str_Of(hd.logo), "w500")), title: hd.title }
+    m.expanded.data = { x: x, y: rect.y, h: h, fromW: rect.w, toW: toW, background: background, logo: Logo_Local(Img_Sized(Str_Of(hd.logo), DP_ImageSize("logo", m.perfProfile))), title: hd.title }
     m.expanded.open = true
     m.expandRows = rows
     rows.focusBitmapBlendColor = "0xFFFFFF00"
@@ -2418,7 +2501,11 @@ sub onLogoFound(event as object)
     id = task.metaId
     logo = task.logo
     if m.logoCache = invalid then m.logoCache = {}
-    if m.logoCache.Count() > 300 then m.logoCache = {}
+    budget = m.budget
+    if type(budget) <> "roAssociativeArray" then budget = DP_Budget(m.perfProfile)
+    maxLogos = ToInt(budget.logoCache, 300)
+    if maxLogos < 20 then maxLogos = 20
+    if m.logoCache.Count() > maxLogos then m.logoCache = {}
     m.logoCache[id] = logo
     item = m.heroItem
     if item = invalid or item.metaId <> id or m.metaCache[id] <> invalid then return
@@ -2683,7 +2770,7 @@ function Ambient_Slide(item as object) as dynamic
             if IsStr(g) and genres.Count() < 3 then genres.Push(g)
         end for
     end if
-    return { background: Img_Sized(Str_Of(background), "w1280"), logo: Img_Sized(Str_Of(logo), "w500"), title: Str_Of(item.title), genres: genres.Join("  •  ") }
+    return { background: Img_Sized(Str_Of(background), DP_ImageSize("background", m.perfProfile)), logo: Img_Sized(Str_Of(logo), DP_ImageSize("logo", m.perfProfile)), title: Str_Of(item.title), genres: genres.Join("  •  ") }
 end function
 
 function Gif_Bind() as boolean
@@ -2802,16 +2889,22 @@ sub Gif_Caps(parent as object, w as integer, h as integer, radius as integer, co
 end sub
 
 function Gif_FrameCount() as integer
+    b = m.budget
+    if type(b) = "roAssociativeArray" and ToInt(b.gifFrames, 0) > 0 then return ToInt(b.gifFrames, 12)
     if Perf_Light() then return 8
     return 12
 end function
 
 function Gif_Window() as integer
+    b = m.budget
+    if type(b) = "roAssociativeArray" and ToInt(b.gifWindow, 0) > 0 then return ToInt(b.gifWindow, 3)
     if Perf_Light() then return 2
     return 3
 end function
 
 function Gif_MinFrames() as integer
+    b = m.budget
+    if type(b) = "roAssociativeArray" and ToInt(b.gifMinFrames, 0) > 0 then return ToInt(b.gifMinFrames, 6)
     if Perf_Light() then return 4
     return 6
 end function
