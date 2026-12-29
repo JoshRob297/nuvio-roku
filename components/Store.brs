@@ -190,7 +190,12 @@ sub StoreWrite_Run(req as object)
                 else if kind = "reg"
                     section = Str_Of(op.section)
                     if section = "" then section = "nuviotv"
-                    CreateObject("roRegistrySection", section).Write(Str_Of(op.key), FormatJson(op.value))
+                    if Bool_Of(op.raw, false)
+                        payload = Str_Of(op.value)
+                    else
+                        payload = FormatJson(op.value)
+                    end if
+                    CreateObject("roRegistrySection", section).Write(Str_Of(op.key), payload)
                     flushSections[section] = true
                     needFlush = true
                 else if kind = "regdel"
@@ -220,7 +225,7 @@ sub St_QueueRegDelete(key as string)
 end sub
 
 sub St_QueueSectionReg(section as string, key as string, value as dynamic)
-    St_QueueOp({ op: "reg", section: section, key: key, value: value })
+    St_QueueOp({ op: "reg", section: section, key: key, value: Str_Of(value), raw: true })
 end sub
 
 sub St_QueueSectionRegDelete(section as string, key as string)

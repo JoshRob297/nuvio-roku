@@ -2,7 +2,7 @@
 ' Funciones puras (testeables en brs-node) + helpers de montaje/desmontaje.
 
 function Router_LazyNames() as object
-    return ["ExpandedCard", "LiveScreen", "SettingsScreen", "MiniKeyboard", "ProfilePicker", "ProfilePin", "AuthScreen", "TrackAuth", "PartyJoin", "PartyPanel", "AmbientMode", "UpdatePrompt", "RatePanel", "TrailerPlayer"]
+    return ["ExpandedCard", "LiveScreen", "SettingsScreen", "MiniKeyboard", "ProfilePicker", "ProfilePin", "AuthScreen", "TrackAuth", "PartyJoin", "PartyPanel", "AmbientMode", "UpdatePrompt", "RatePanel", "TrailerPlayer", "PlayerScreen"]
 end function
 
 function Router_IsLazy(name as string) as boolean
@@ -14,6 +14,7 @@ end function
 
 function Router_OverlayHost(name as string) as string
     if name = "LiveScreen" or name = "SettingsScreen" then return "screenHost"
+    if name = "PlayerScreen" then return "playerHost"
     return "overlayHost"
 end function
 

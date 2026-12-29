@@ -19,7 +19,9 @@ function Player_Ensure() as dynamic
     node.visible = false
     node.active = false
     if m.accent <> invalid then node.accent = m.accent
-    Router_Mount(m.screenHost, node)
+    host = m.playerHost
+    if host = invalid then host = m.screenHost
+    Router_Mount(host, node)
     node.observeField("event", "onPlayerEventShell")
     video = node.video
     if video = invalid

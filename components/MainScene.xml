@@ -157,11 +157,12 @@
         </Group>
         <Group id="gifHost" />
         <Group id="expandedHost" />
+        <Group id="screenHost" />
         <NavRail id="nav" />
         <DetailsScreen id="details" visible="false" />
         <ListScreen id="listScreen" visible="false" />
         <StreamsScreen id="streamsScreen" visible="false" />
-        <Group id="screenHost" />
+        <Group id="playerHost" />
         <ActionSheet id="sheet" visible="false" />
         <Group id="overlayHost" />
         <Toast id="toast" />
