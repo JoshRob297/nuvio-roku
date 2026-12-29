@@ -572,7 +572,11 @@ sub St_SaveProgress(entry as object)
     if entry.updated = invalid then entry.updated = CreateObject("roDateTime").AsSeconds()
     out = [entry]
     for each e in St_Progress()
-        if e.metaId <> entry.metaId and out.Count() < 12 then out.Push(e)
+        if e.metaId <> entry.metaId
+            if out.Count() < 12 then out.Push(e)
+        else if ToInt(e.updated, 0) > ToInt(entry.updated, 0)
+            return
+        end if
     end for
     St_Set(St_ProgressKey(), out)
     if Bool_Of(entry.nextUp, false) then return

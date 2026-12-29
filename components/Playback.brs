@@ -904,7 +904,6 @@ sub syncStreams()
     end if
     if m.player.visible
         m.player.sources = sourceLabels()
-    m.player.sourceCards = sourceCards()
         m.player.sourceCards = sourceCards()
         m.player.sourceIndex = ToInt(m.ctx.sourceIndex, 0)
     end if
@@ -1926,7 +1925,7 @@ sub onPlayerPosition()
     m.lastAct = "onPlayerPosition"
     if not m.player.visible then return
     current = Int(Play_Pos())
-    if Abs(current - m.lastSaved) >= 10 then saveProgress()
+    if Abs(current - m.lastSaved) >= 10 then saveProgress_Periodic()
 end sub
 
 sub saveProgress()
@@ -1936,24 +1935,13 @@ sub saveProgress()
     Perf_Log("saveProgress", pt)
 end sub
 
-sub saveProgress_Run()
-    current = Int(Play_Pos())
-    total = Int(Play_Dur())
-    m.lastSaved = current
-    if Bool_Of(m.ctx.cloud, false)
-        Cloud_SaveSpot(Str_Of(m.ctx.videoId), current, total)
-        return
-    end if
-    if not m.prefs.continueWatching or current < 10 then return
-    kind = LCase(Str_Of(m.ctx.kind))
-    if kind = "tv" or kind = "channel" or kind = "channels" or kind = "events" or kind = "live" then return
-    if total > 0 and current > total * 0.95
-        St_RemoveProgress(m.ctx.metaId)
-        Watched_Finish()
-        NextUp_Save()
-        return
-    end if
-    St_SaveProgress({
+function Progress_KindLive(kind as dynamic) as boolean
+    k = LCase(Str_Of(kind))
+    return k = "tv" or k = "channel" or k = "channels" or k = "events" or k = "live"
+end function
+
+function Progress_Entry(current as integer, total as integer) as object
+    return {
         metaId: m.ctx.metaId
         videoId: m.ctx.videoId
         kind: m.ctx.kind
@@ -1965,7 +1953,79 @@ sub saveProgress_Run()
         altIds: m.ctx.videoIds
         position: current
         duration: total
-    })
+        updated: CreateObject("roDateTime").AsSeconds()
+    }
+end function
+
+sub saveProgress_Periodic()
+    pt = CreateObject("roTimespan")
+    m.lastAct = "saveProgress"
+    current = Int(Play_Pos())
+    total = Int(Play_Dur())
+    m.lastSaved = current
+    if Bool_Of(m.ctx.cloud, false)
+        Progress_Queue({ op: "cloud", videoId: Str_Of(m.ctx.videoId), position: current, total: total })
+        Perf_Log("saveProgress", pt)
+        return
+    end if
+    if not m.prefs.continueWatching or current < 10 then return
+    if Progress_KindLive(m.ctx.kind) then return
+    if total > 0 and current > total * 0.95
+        if not Bool_Of(m.ctx.endCleared, false)
+            m.ctx.endCleared = true
+            saveProgress_Run()
+        end if
+        Perf_Log("saveProgress", pt)
+        return
+    end if
+    m.ctx.endCleared = false
+    Progress_Queue({ op: "save", entry: Progress_Entry(current, total) })
+    Perf_Log("saveProgress", pt)
+end sub
+
+sub Progress_Queue(req as object)
+    if m.progressSaver = invalid
+        saver = CreateObject("roSGNode", "ProgressSaveTask")
+        if saver = invalid
+            Progress_QueueFallback(req)
+            return
+        end if
+        m.progressSaver = saver
+        m.progressSaver.control = "RUN"
+    end if
+    if m.progressSeq = invalid then m.progressSeq = 0
+    m.progressSeq = m.progressSeq + 1
+    req.id = m.progressSeq
+    m.progressSaver.request = req
+end sub
+
+sub Progress_QueueFallback(req as object)
+    op = Str_Of(req.op)
+    if op = "save" and type(req.entry) = "roAssociativeArray"
+        St_SaveProgress(req.entry)
+    else if op = "cloud"
+        Cloud_SaveSpot(Str_Of(req.videoId), ToInt(req.position, 0), ToInt(req.total, 0))
+    end if
+end sub
+
+sub saveProgress_Run()
+    current = Int(Play_Pos())
+    total = Int(Play_Dur())
+    m.lastSaved = current
+    if Bool_Of(m.ctx.cloud, false)
+        Cloud_SaveSpot(Str_Of(m.ctx.videoId), current, total)
+        return
+    end if
+    if not m.prefs.continueWatching or current < 10 then return
+    if Progress_KindLive(m.ctx.kind) then return
+    if total > 0 and current > total * 0.95
+        St_RemoveProgress(m.ctx.metaId)
+        Watched_Finish()
+        NextUp_Save()
+        return
+    end if
+    m.ctx.endCleared = false
+    St_SaveProgress(Progress_Entry(current, total))
 end sub
 
 sub NextUp_Save()
