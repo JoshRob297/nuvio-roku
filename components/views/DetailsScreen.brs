@@ -72,6 +72,40 @@ sub Trailer_VideoDrop()
     end try
 end sub
 
+sub Details_Reset()
+    stopTrailer()
+    if m.opts <> invalid
+        m.opts.visible = false
+        m.opts.removeChildrenIndex(m.opts.getChildCount(), 0)
+    end if
+    if m.lower <> invalid then m.lower.removeChildrenIndex(m.lower.getChildCount(), 0)
+    if m.buttonRow <> invalid then m.buttonRow.removeChildrenIndex(m.buttonRow.getChildCount(), 0)
+    m.seasonNodes = []
+    m.epNodes = []
+    m.castNodes = []
+    m.orgNodes = []
+    m.tabNodes = []
+    m.tabs = []
+    m.buttons = []
+    m.optActions = []
+    m.epGroup = invalid
+    m.castGroup = invalid
+    m.layoutInfo = { seasonsY: -1, episodesY: -1, castY: -1 }
+    if m.top <> invalid
+        m.top.data = invalid
+        m.top.extra = invalid
+        m.top.buttons = []
+        m.top.status = ""
+        m.top.trailer = {}
+    end if
+    if m.hero <> invalid
+        try
+            m.hero.callFunc("Hero_Release")
+        catch e
+        end try
+    end if
+end sub
+
 sub onUnmount()
     m.trailerTimer.control = "stop"
     Trailer_VideoDrop()
@@ -1040,9 +1074,8 @@ sub Opts_Build()
     art = o.createChild("Poster")
     art.width = 1920
     art.height = 1080
-    art.loadWidth = 1280
-    art.loadHeight = 720
-    art.loadDisplayMode = "scaleToZoom"
+    artDims = Art_HeroDims(Art_ProfileOf(m.global), Art_UiName())
+    Art_ClampNode(art, artDims.w, artDims.h)
     spoil = Bool_Of(m.top.extra.hideSpoilers, false) and Ep_Spoiler(e)
     art.uri = Ep_Thumb(e, spoil, 1280, 720)
     left = o.createChild("Poster")

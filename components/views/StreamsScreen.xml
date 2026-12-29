@@ -9,6 +9,7 @@
         <field id="fromStart" type="boolean" onChange="buildChips" />
         <field id="accent" type="string" value="0x7C4DFFFF" onChange="paintChips" />
         <field id="event" type="assocarray" alwaysNotify="true" />
+        <function name="Purge" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
@@ -17,10 +18,10 @@
     <script type="text/brightscript" uri="pkg:/components/views/StreamsScreen.brs" />
     <children>
         <Rectangle width="1920" height="1080" color="0x0C0C0FFF" />
-        <Poster id="bg" width="1920" height="1080" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" opacity="0.38" />
+        <Poster id="bg" width="1920" height="1080" loadWidth="960" loadHeight="540" loadDisplayMode="limitSize" opacity="0.38" />
         <Poster width="1500" height="1080" uri="pkg:/images/grad_left.png" loadDisplayMode="scaleToFill" />
         <Rectangle width="1920" height="1080" color="0x0C0C0F80" />
-        <Poster id="logo" translation="[110,170]" width="520" height="170" loadDisplayMode="scaleToFit" />
+        <Poster id="logo" translation="[110,170]" width="520" height="170" loadWidth="520" loadHeight="170" loadDisplayMode="scaleToFit" />
         <Label id="title" translation="[110,150]" width="540" height="190" wrap="true" maxLines="3" vertAlign="bottom" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
         <Label id="code" translation="[110,380]" width="540" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" />
         <Label id="epTitle" translation="[110,430]" width="540" wrap="true" maxLines="2" font="font:MediumSystemFont" color="0xC9C9D4FF" />

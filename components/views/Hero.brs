@@ -19,13 +19,13 @@ sub init()
     m.video = invalid
     m.title.font.size = 64
     m.logo.observeField("loadStatus", "onLogoStatus")
+    artDims = Art_HeroDims(Art_ProfileOf(m.global), Art_UiName())
+    Art_ClampNode(m.backdrop, artDims.w, artDims.h)
     m.bgNext = m.top.createChild("Poster")
     m.bgNext.width = 1
     m.bgNext.height = 1
     m.bgNext.opacity = 0.01
-    m.bgNext.loadWidth = 1280
-    m.bgNext.loadHeight = 720
-    m.bgNext.loadDisplayMode = "scaleToZoom"
+    Art_ClampNode(m.bgNext, artDims.w, artDims.h)
     m.bgNext.observeField("loadStatus", "onBgNext")
     m.bgWant = ""
     m.bgWait = m.top.createChild("Timer")
@@ -170,7 +170,7 @@ sub render()
     d = m.top.data
     if d = invalid then return
     m.title.text = textOf(d.title)
-    m.logoRemote = Img_Sized(textOf(d.logo), "w500")
+    m.logoRemote = Img_Sized(textOf(d.logo), Art_ImageSize("logo", Art_ProfileOf(m.global)))
     logo = localOf(m.logoRemote)
     if d.logoPending = true then logo = ""
     if logo <> m.lastLogo
@@ -200,7 +200,8 @@ sub render()
     m.rating.text = rating
     m.metaLine.text = textOf(d.metaLine)
     m.description.text = textOf(d.description)
-    m.bgRemote = Img_Sized(textOf(d.background), "w1280")
+    prof = Art_ProfileOf(m.global)
+    m.bgRemote = Img_Sized(textOf(d.background), Art_ImageSize("background", prof))
     bg = localOf(m.bgRemote)
     if bg = m.backdrop.uri then
         m.bgWant = ""
@@ -231,10 +232,11 @@ sub onPreload()
     list = m.top.preload
     if type(list) <> "roArray" then return
     urls = []
+    prof = Art_ProfileOf(m.global)
     for each entry in list
         url = textOf(entry.url)
         if url <> ""
-            if entry.kind = "logo" then url = Img_Sized(url, "w500") else url = Img_Sized(url, "w1280")
+            if entry.kind = "logo" then url = Img_Sized(url, Art_ImageSize("logo", prof)) else url = Img_Sized(url, Art_ImageSize("background", prof))
             if Left(url, 4) = "http" and not m.local.DoesExist(url) and not m.pending.DoesExist(url) and urls.Count() < 10
                 m.pending[url] = true
                 urls.Push(url)
@@ -375,6 +377,32 @@ sub Hero_VideoStop()
         m.video.visible = false
     end if
     Hero_VideoDrop()
+end sub
+
+sub Hero_Release()
+    Hero_VideoStop()
+    if m.bgWait <> invalid then m.bgWait.control = "stop"
+    if m.bgNext <> invalid then m.bgNext.uri = ""
+    if m.backdrop <> invalid then m.backdrop.uri = ""
+    if m.logo <> invalid then m.logo.uri = ""
+    m.bgWant = ""
+    m.bgRemote = ""
+    m.lastLogo = ""
+    m.logoRemote = ""
+    m.local = {}
+    m.pending = {}
+    if type(m.cacheJobs) = "roArray"
+        for each t in m.cacheJobs
+            if t <> invalid
+                try
+                    t.unobserveField("result")
+                    t.cancel = true
+                catch e
+                end try
+            end if
+        end for
+        m.cacheJobs = []
+    end if
 end sub
 
 sub onUnmount()

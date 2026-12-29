@@ -34,6 +34,7 @@ sub render()
         m.detail.width = 1260
     else
         m.poster.visible = false
+        m.poster.uri = ""
         m.list.translation = [112, 300]
         m.list.itemSize = [1700, 66]
         m.divider.translation = [112, 906]
