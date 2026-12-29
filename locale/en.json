@@ -1388,5 +1388,9 @@
  "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "On landscape posters, uses the title backdrop with its logo instead of the landscape poster. If there is no logo, shows the title.",
  "Cap\u00edtulos": "Chapters",
  "Cap\u00edtulo ": "Chapter ",
- "Elige un cap\u00edtulo": "Choose a chapter"
+ "Elige un cap\u00edtulo": "Choose a chapter",
+ "Subt\u00edtulos integrados con ajuste (experimental)": "Built-in subtitles with sync adjustment (experimental)",
+ "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Shows built-in text subtitles in the app style so you can adjust them with \u00b10.1 s, \u00b10.5 s and Sync line. If the track is image-based or the file cannot be read in parts, it uses Roku's native subtitle.",
+ "Integrado (ajustable)": "Built-in (adjustable)",
+ "Integrado (nativo)": "Built-in (native)"
 }
