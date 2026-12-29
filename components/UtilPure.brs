@@ -1116,8 +1116,11 @@ function NetDiag_Host(url as string) as string
         if c = "/" or c = "?" or c = "#" or c = " " or Asc(c) = 9 or Asc(c) = 10 or Asc(c) = 13 then exit for
         out = out + c
     end for
-    at = Instr(1, out, "@")
-    if at > 0 then out = Mid(out, at + 1)
+    while true
+        at = Instr(1, out, "@")
+        if at <= 0 then exit while
+        out = Mid(out, at + 1)
+    end while
     colon = Instr(1, out, ":")
     if colon > 0 then out = Left(out, colon - 1)
     return LCase(out.Trim())

@@ -72,9 +72,25 @@ function Logo_Node() as object
     if p = invalid then return invalid
     p.loadDisplayMode = "scaleToFit"
     p.visible = false
+    p.observeField("loadStatus", "onLogoStatus")
     m.logoArt = p
     return p
 end function
+
+sub onLogoStatus()
+    if m.logoArt = invalid or not m.logoArt.visible or m.logoArt.uri = "" then return
+    if m.logoArt.loadStatus <> "failed" then return
+    item = m.top.itemContent
+    m.logoArt.visible = false
+    m.logoArt.uri = ""
+    if item = invalid or not m.landscape then return
+    titleY = m.logoTitleY
+    if titleY = invalid then titleY = m.top.height - 60
+    m.cardTitle.text = item.title
+    m.cardTitle.translation = [22, titleY]
+    m.cardTitle.visible = true
+    if m.kicker.visible then m.kicker.translation = [22, titleY - 30]
+end sub
 
 sub onLookChange()
     if m.top.itemContent <> invalid then onContent()
@@ -273,27 +289,6 @@ sub layoutCard(item as object)
     m.cardSub.text = subText
     m.kicker.visible = kicker <> ""
     m.cardSub.visible = subText <> ""
-    logo = ""
-    if m.backdropMode then logo = fieldOf(item, "logo")
-    logoOn = false
-    if logo <> ""
-        node = Logo_Node()
-        if node <> invalid
-            node.uri = logo
-            node.visible = true
-            logoOn = true
-        end if
-    end if
-    if logoOn
-        m.cardTitle.visible = false
-    else
-        if m.logoArt <> invalid
-            m.logoArt.uri = ""
-            m.logoArt.visible = false
-        end if
-        m.cardTitle.text = item.title
-        m.cardTitle.visible = true
-    end if
     textW = w - pad * 2
     m.kicker.width = textW
     m.cardTitle.width = textW
@@ -304,15 +299,36 @@ sub layoutCard(item as object)
         m.cardSub.translation = [pad, y]
     end if
     titleY = y - 38
-    if logoOn and m.logoArt <> invalid
-        logoW = Int(w * 0.65)
-        if logoW > textW then logoW = textW
-        m.logoArt.width = logoW
-        m.logoArt.height = 64
-        m.logoArt.translation = [pad, titleY - 26]
+    m.logoTitleY = titleY
+    logo = ""
+    if m.backdropMode then logo = fieldOf(item, "logo")
+    logoOn = false
+    if logo <> ""
+        node = Logo_Node()
+        if node <> invalid
+            logoW = Int(w * 0.65)
+            if logoW > textW then logoW = textW
+            node.width = logoW
+            node.height = 64
+            node.loadWidth = logoW
+            node.loadHeight = 64
+            node.translation = [pad, titleY - 26]
+            node.uri = logo
+            node.visible = true
+            logoOn = true
+        end if
+    end if
+    if logoOn
+        m.cardTitle.visible = false
         y = titleY - 26
     else
+        if m.logoArt <> invalid
+            m.logoArt.uri = ""
+            m.logoArt.visible = false
+        end if
+        m.cardTitle.text = item.title
         m.cardTitle.translation = [pad, titleY]
+        m.cardTitle.visible = true
         y = titleY
     end if
     if kicker <> ""

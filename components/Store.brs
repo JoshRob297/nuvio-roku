@@ -2183,10 +2183,13 @@ function Profile_CopySettings(srcId as string, dstId as string, copyApi = false 
     merged = Profile_CopyPrefs(srcPrefs, dstPrefs, St_PlayerDefaults())
     St_Set("prefs_" + dstId, merged)
     if copyApi
+        St_IntegMigrate()
         srcInteg = St_Get("integ_" + srcId, invalid)
         dstInteg = St_Get("integ_" + dstId, invalid)
-        mergedInteg = Profile_CopyApiKeys(srcInteg, dstInteg)
-        if FormatJson(mergedInteg) <> FormatJson(dstInteg) then St_Set("integ_" + dstId, mergedInteg)
+        dstSafe = {}
+        if type(dstInteg) = "roAssociativeArray" then dstSafe = dstInteg
+        mergedInteg = Profile_CopyApiKeys(srcInteg, dstSafe)
+        if FormatJson(mergedInteg) <> FormatJson(dstSafe) then St_Set("integ_" + dstId, mergedInteg)
     end if
     if m.stMemo <> invalid
         m.stMemo.Delete("prefs")
@@ -2228,7 +2231,9 @@ function St_LastStreamFrom(rawUrl as dynamic, rawHeaders as dynamic) as dynamic
 end function
 
 function St_LastStream() as dynamic
-    return St_LastStreamFrom(St_Get("lastStreamUrl", ""), St_Get("lastStreamHeaders", []))
+    data = St_ReadFile("lastStream")
+    if type(data) <> "roAssociativeArray" then return invalid
+    return St_LastStreamFrom(data.url, data.headers)
 end function
 
 sub St_RememberLastStream(url as string, headers as dynamic)
@@ -2236,6 +2241,5 @@ sub St_RememberLastStream(url as string, headers as dynamic)
     if clean = invalid then return
     old = St_LastStream()
     if old <> invalid and old.url = clean.url and FormatJson(old.headers) = FormatJson(clean.headers) then return
-    St_Set("lastStreamUrl", clean.url)
-    St_Set("lastStreamHeaders", clean.headers)
+    St_WriteFile("lastStream", { url: clean.url, headers: clean.headers })
 end sub

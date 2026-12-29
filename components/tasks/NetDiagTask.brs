@@ -37,8 +37,19 @@ function NetDiag_MakeTransfer(url as string, headers as object, range as string)
     if t = invalid then return invalid
     t.SetUrl(url)
     t.SetMessagePort(m.port)
-    t.AddHeader("User-Agent", "Mozilla/5.0 (Roku) NuvioTV/1.0")
-    t.AddHeader("Accept", "*/*")
+    t.RetainBodyOnError(false)
+    t.SetCertificatesFile("common:/certs/ca-bundle.crt")
+    hasUa = false
+    hasAccept = false
+    if type(headers) = "roAssociativeArray"
+        for each k in headers
+            low = LCase(Str_Of(k))
+            if low = "user-agent" then hasUa = true
+            if low = "accept" then hasAccept = true
+        end for
+    end if
+    if not hasUa then t.AddHeader("User-Agent", "Mozilla/5.0 (Roku) NuvioTV/1.0")
+    if not hasAccept then t.AddHeader("Accept", "*/*")
     if range <> ""
         t.AddHeader("Range", range)
         t.AddHeader("Accept-Encoding", "identity")
@@ -47,9 +58,6 @@ function NetDiag_MakeTransfer(url as string, headers as object, range as string)
         for each k in headers
             t.AddHeader(k, Str_Of(headers[k]))
         end for
-    end if
-    if LCase(Left(url, 6)) = "https:"
-        t.SetCertificatesFile("common:/certs/ca-bundle.crt")
     end if
     return t
 end function
