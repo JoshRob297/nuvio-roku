@@ -575,9 +575,20 @@ end sub
 
 function Srv_IptvState() as object
     out = []
-    epgs = ParseJson(ReadAsciiFile("cachefs:/iptv_epgs_" + Iptv_Pid() + ".json"))
+    fs = St_Fs()
+    epgsPath = "cachefs:/iptv_epgs_" + Iptv_Pid() + ".json"
+    epgs = invalid
+    if fs = invalid or fs.Exists(epgsPath)
+        rawEpgs = ReadAsciiFile(epgsPath)
+        if rawEpgs <> "" then epgs = Http_SafeJsonParse(rawEpgs)
+    end if
     if type(epgs) <> "roAssociativeArray" then epgs = {}
-    stat = ParseJson(ReadAsciiFile("cachefs:/iptv_epgstat_" + Iptv_Pid() + ".json"))
+    statPath = "cachefs:/iptv_epgstat_" + Iptv_Pid() + ".json"
+    stat = invalid
+    if fs = invalid or fs.Exists(statPath)
+        rawStat = ReadAsciiFile(statPath)
+        if rawStat <> "" then stat = Http_SafeJsonParse(rawStat)
+    end if
     stats = {}
     if type(stat) = "roAssociativeArray" and type(stat.stats) = "roAssociativeArray" then stats = stat.stats
     for each lst in Iptv_Lists()

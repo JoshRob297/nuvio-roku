@@ -235,7 +235,15 @@ function Iptv_HomeChansFromPack(pack as object, favOrder as object, recentKeys a
 end function
 
 function Iptv_HomeCacheRead() as object
-    raw = ReadAsciiFile(Iptv_HomeCachePath())
+    path = Iptv_HomeCachePath()
+    fs = St_Fs()
+    if fs <> invalid
+        if not fs.Exists(path) then return invalid
+    else if St_IndexReady()
+        key = "iptv_home_" + Str_Of(St_ActiveProfile().id)
+        if St_FileIndexed(key) = "" then return invalid
+    end if
+    raw = ReadAsciiFile(path)
     if raw = "" then return invalid
     j = ParseJson(raw)
     if type(j) <> "roAssociativeArray" then return invalid

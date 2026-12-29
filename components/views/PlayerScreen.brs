@@ -1,4 +1,5 @@
 sub init()
+    m.unmounted = false
     m.videoHost = m.top.findNode("videoHost")
     m.video = m.videoHost.createChild("Video")
     m.video.id = "video"
@@ -961,7 +962,8 @@ sub updateBar()
 end sub
 
 sub onPosition_Run()
-    if m.controls.visible then updateBar()
+    if Bool_Of(m.unmounted, false) or m.video = invalid then return
+    if m.controls <> invalid and m.controls.visible then updateBar()
     Ex_Tick(vPos())
 end sub
 
@@ -988,15 +990,17 @@ sub onSeekGuard()
 end sub
 
 sub onState_Run()
-    state = m.video.state
+    if Bool_Of(m.unmounted, false) or m.video = invalid then return
+    state = Str_Of(m.video.state)
+    if state = "" then return
     if state = "playing" and not Bool_Of(m.captionApplied, false)
         m.captionApplied = true
         Ex_NativeCaptionApply()
     end if
     if state = "buffering" then m.captionApplied = false
     if (state = "playing" or state = "paused") and m.seekGuard <> invalid then m.seekGuard.control = "stop"
-    m.buffering.visible = false
-    if state = "buffering" and m.started and not m.loadScreen.visible then m.bufTimer.control = "start"
+    if m.buffering <> invalid then m.buffering.visible = false
+    if state = "buffering" and m.started and m.loadScreen <> invalid and not m.loadScreen.visible and m.bufTimer <> invalid then m.bufTimer.control = "start"
     if state = "playing" or state = "paused" or state = "error" or state = "finished" then hideLoadScreen()
     if state = "playing" and not m.resumeDone
         m.resumeDone = true
@@ -1007,29 +1011,36 @@ sub onState_Run()
         end if
     end if
     if state = "playing"
-        m.pauseScreen.visible = false
-        m.pauseTimer.control = "stop"
+        if m.pauseScreen <> invalid then m.pauseScreen.visible = false
+        if m.pauseTimer <> invalid then m.pauseTimer.control = "stop"
         restartHide()
     else if state = "paused"
         restartPauseTimer()
     else if state = "finished"
-        if m.postShown and m.postBox.visible
+        if m.postShown and m.postBox <> invalid and m.postBox.visible
             m.top.postActive = true
         else
             m.top.event = { type: "finished", position: Int(vPos()), duration: Int(totalTime()) }
+            if Bool_Of(m.unmounted, false) or m.video = invalid then return
         end if
     else if state = "error"
         detail = ""
+        code = m.video.errorCode
+        errMsg = Str_Of(m.video.errorMsg)
         info = m.video.errorInfo
         if type(info) = "roAssociativeArray" then detail = Str_Of(info.category) + " " + Str_Of(info.dbgmsg)
-        Dbg_Log("player error " + Str_Any(m.video.errorCode) + " " + Str_Of(m.video.errorMsg) + " " + detail.Trim())
-        m.top.event = { type: "error", message: m.video.errorMsg }
+        detail = detail.Trim()
+        Dbg_Log("player error " + Str_Any(code) + " " + errMsg + " " + detail)
+        m.top.event = { type: "error", message: errMsg, code: code, detail: detail }
+        return
     end if
-    if m.controls.visible then paintButtons()
+    if Bool_Of(m.unmounted, false) or m.video = invalid then return
+    if m.controls <> invalid and m.controls.visible then paintButtons()
     Ex_OnState(state)
 end sub
 
 sub togglePlay()
+    if Bool_Of(m.unmounted, false) or m.video = invalid then return
     if m.video.state = "paused"
         m.video.control = "resume"
         m.top.event = { type: "control", paused: false, position: settledPosition() }
@@ -1056,6 +1067,7 @@ function seekStep(direction as integer) as integer
 end function
 
 function vPos() as float
+    if Bool_Of(m.unmounted, false) or m.video = invalid then return 0.0
     if m.top.pipe then return m.video.position + m.top.pipeBase
     return m.video.position
 end function
@@ -1631,6 +1643,7 @@ end sub
 
 
 sub onUnmount()
+    m.unmounted = true
     try
         if m.hideTimer <> invalid then m.hideTimer.control = "stop"
         if m.pauseTimer <> invalid then m.pauseTimer.control = "stop"
@@ -1656,6 +1669,8 @@ sub onUnmount()
         end if
     catch e
     end try
+    m.video = invalid
+    m.top.video = invalid
     m.loadQueue = []
     m.buttons = []
     m.controls = invalid

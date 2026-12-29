@@ -144,3 +144,36 @@ Al consultar los releases publicados en upstream (`Esmequiinn/NuvioTVSmart-Roku`
 - Tamano: **1,322,687 bytes (1.26 MiB)**, 380 archivos
 - SHA-256: `d346b71d726219a00e4dbc2d9e7c56d976ba7ba1ecc841dd52e96e4cec447cd7`
 - Al reinstalar en la TV, el modal `"Actualización disponible"` ya no debe aparecer para `0.2.2` y el usuario queda directo en Home/emptyState navegable.
+
+---
+
+## 7. Hotfix #3: Crash de `PlayerScreen` tras error `-5` HEVC, failover/ordenamiento de fuentes compatibles y limpieza de ruido en consola
+
+### 7.1 Evidencia observada en la TV real (`pve:/tmp/roku-session2.log`)
+- Con AIOStreams devolviendo fuentes 4K/x265 primero en la JVC SI32RF (720p sin decodificador HEVC):
+  - `player error -5 unsupported video format mediaerror :pump:Unsupported video format: ISO/IEC 23008-2 Annex-B, H.265, HEVC`
+  - Seguido inmediatamente de crash interno: `Dot Operator attempted with invalid BrightScript Component or interface reference. | PlayerScreen.brs:1617 | PlayerScreen.brs:1028`.
+- Causa raiz del crash: en `components/views/PlayerScreen.brs:1026`, `m.top.event = { type: "error", ... }` dispara de forma sincrona `onPlayerEventShell` -> `Play_Fail` -> `closePlayer(false)` -> `Player_Unload()` -> `PlayerScreen.onUnmount()`, que limpia `m.controls = invalid` y desmonta `m.video`; al volver el flujo a `PlayerScreen.brs:1028`, `if m.controls.visible then paintButtons()` desreferenciaba `m.controls` ya `invalid`.
+- Un stream 1080p H.264 (Breaking Bad) reprodujo correctamente (`ttff total=5655ms probe=293ms init=4492ms route=native attempts=1`), con `memory warning`/`memory released` limpio sin crash.
+- Ruido adicional en consola: `ParseJSON: Unexpected trailing data` en `components/Http.brs(24)` y `ReadAsciiFile: file open for read failed` en `Vod.brs(10)`, `IptvPrefs.brs(238)` (18x), `CatalogTask.brs(284/416)`, `PosterCacheTask.brs(41/129)` y `ServerTask.brs(578/580)`.
+
+### 7.2 Cambios aplicados
+1. **Proteccion contra crash en `components/views/PlayerScreen.brs`**:
+   - Bandera `m.unmounted` en `init()` / `onUnmount()` y limpieza explicita de `m.video = invalid` / `m.top.video = invalid`.
+   - En `onState_Run()`: guardas de `m.unmounted`/`m.video`/`m.controls`/`m.buffering`/`m.pauseScreen`; en `state = "error"` se adjuntan `code` y `detail` en el evento y se retorna inmediatamente tras emitir `m.top.event = ...` (evitando tocar `m.controls.visible` tras `onUnmount()`). Guardas equivalentes en `onPosition_Run()`, `togglePlay()`, `vPos()` y `state = "finished"`.
+2. **Failover automatico y recuperacion ante formato no compatible (`components/Playback.brs`)**:
+   - `Play_IsUnsupportedFormat(code, message, detail)` detecta codigo `-5` o cadenas `unsupported video format` / `HEVC` / `H.265` / `23008-2` / `AV1` / `VP9`.
+   - Ante formato no compatible, `onPlayerEvent` omite reintentos inutiles (`nextAttempt`) sobre la misma URL HEVC y dispara `Play_Fail(..., allowUnsupported = true)` -> `Failover_Next` / `Failover_Pick`, probando automaticamente hasta `failoverCount` fuentes compatibles (`not Stream_Unplayable` y `not Audio_Unplayable`, sin repetir `tried`).
+   - Si no hay mas fuentes compatibles, cierra el player limpiamente, vuelve a `StreamsScreen` (ya ordenado con compatibles arriba) y muestra el aviso claro via `Toast_Show` / `playbackFailureText` (ahora sensible tambien al `detail` del error del decodificador).
+3. **Ordenamiento e indicador en fuentes manuales (`components/Streams.brs`, `components/views/StreamsScreen.brs`, `components/Playback.brs`)**:
+   - `Streams_CompatOrder(list)` (invocado por `syncStreams()`) coloca las fuentes compatibles primero (ordenadas por audio) y pospone las fuentes `Stream_Unplayable` (4K/HEVC/x265/10bit/HDR/DV segun capacidades del Roku) al final con `incompatible = true`, conservando la opcion manual si el usuario baja hasta ellas.
+   - `StreamsScreen.brs` antepone el badge rojo `"No compatible"` en las tarjetas marcadas `incompatible = true`.
+   - `Autoplay_Pick` tambien respeta `rokuSafe` al reutilizar `file` recordado y nunca auto-selecciona en modo `manual`.
+4. **Limpieza de ruido en logs**:
+   - `components/Http.brs`: `Http_SafeJsonParse` recorta y verifica delimitadores JSON `{...}` / `[...]` antes de llamar `ParseJson`, evitando `Unexpected trailing data` con respuestas HTML/texto.
+   - Guardas `fs.Exists(...)` / `St_IndexReady()` antes de `ReadAsciiFile` en `components/Vod.brs`, `components/IptvPrefs.brs` (+ `St_FileIndexSet` en `components/tasks/IptvTask.brs`), `components/tasks/CatalogTask.brs`, `components/tasks/PosterCacheTask.brs` y `components/tasks/ServerTask.brs` (con `Http_SafeJsonParse` en `Srv_IptvState`).
+5. **Pruebas unitarias (`tests/test_playback_failover.brs`, `tests/test_streams.brs`, `tests/test_http_swr.brs`, `tests/run.js`)**:
+   - +26 nuevas verificaciones cubriendo `Play_IsUnsupportedFormat`, `Failover_Pick` (4K/HEVC/TrueHD omitidos -> elige 1080p H.264 -> 720p H.264 -> `-1`), `Streams_CompatOrder`, modo manual y `Http_SafeJsonParse` con HTML/trailing data.
+
+### 7.3 Verificacion CI
+- `unset NUVIO_CONFIG_FILE && npm ci --ignore-scripts && npm run ci`: PASS (`bsc` 0 errores, `0` `BS1140`, `bslint` 0 errores, `0` colisiones XML, `0` `<Video>` XML, `0` `uiAct`, `0` `Flush()` fuera de `Store.brs`, **13 suites / 944 verificaciones**, overlay `Config.brs` OK).

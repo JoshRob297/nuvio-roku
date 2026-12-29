@@ -19,9 +19,13 @@ function Http_Transfer(url as string, port as object, ua = "" as string) as obje
 end function
 
 function Http_SafeJsonParse(text as string) as dynamic
-    if text = "" then return invalid
+    t = text.Trim()
+    if t = "" then return invalid
+    first = Left(t, 1)
+    last = Right(t, 1)
+    if (first <> "{" or last <> "}") and (first <> "[" or last <> "]") then return invalid
     try
-        return ParseJson(text)
+        return ParseJson(t)
     catch e
         return invalid
     end try

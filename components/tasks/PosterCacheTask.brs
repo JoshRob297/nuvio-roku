@@ -38,7 +38,8 @@ sub execute()
     nowSec = CreateObject("roDateTime").AsSeconds()
     idxPath = dir + "index.json"
     idx = {}
-    rawIdx = ReadAsciiFile(idxPath)
+    rawIdx = ""
+    if fs.Exists(idxPath) then rawIdx = ReadAsciiFile(idxPath)
     if rawIdx <> ""
         parsed = ParseJson(rawIdx)
         if type(parsed) = "roAssociativeArray" then idx = parsed
@@ -126,7 +127,8 @@ end sub
 
 sub Pc_Trim(fs as object, dir as string, idx as object, current as object, nowSec as integer)
     idxPath = dir + "index.json"
-    raw = ReadAsciiFile(idxPath)
+    raw = ""
+    if fs.Exists(idxPath) then raw = ReadAsciiFile(idxPath)
     if raw <> ""
         parsed = ParseJson(raw)
         if type(parsed) = "roAssociativeArray"

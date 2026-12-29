@@ -103,7 +103,10 @@ sub execute()
                 data.recent = built.recent
             end if
         end if
-        WriteAsciiFile(Iptv_HomeCachePath(), FormatJson(data))
+        path = Iptv_HomeCachePath()
+        if WriteAsciiFile(path, FormatJson(data))
+            St_FileIndexSet("iptv_home_" + Str_Of(St_ActiveProfile().id), path)
+        end if
         m.top.result = { mode: "home", ok: true, count: data.favs.Count() + data.recent.Count() }
     end if
 end sub

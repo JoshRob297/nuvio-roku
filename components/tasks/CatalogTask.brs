@@ -281,6 +281,8 @@ end function
 
 function Man_ReadCache(addons as object) as dynamic
     if addons.Count() = 0 then return invalid
+    fs = St_Fs()
+    if fs <> invalid and not fs.Exists(m.mCachePath) then return invalid
     text = ReadAsciiFile(m.mCachePath)
     cache = Http_SwrDecode(text, addons.Join("|"))
     if type(cache) <> "roAssociativeArray" then return invalid
@@ -413,6 +415,8 @@ end function
 
 function Home_ReadCache(addons as object) as dynamic
     if addons.Count() = 0 then return invalid
+    fs = St_Fs()
+    if fs <> invalid and not fs.Exists(m.cachePath) then return invalid
     text = ReadAsciiFile(m.cachePath)
     if text = "" then return invalid
     cache = Http_SafeJsonParse(text)

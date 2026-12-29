@@ -307,5 +307,27 @@ sub main()
     check("unplayable DV sin dv", Stream_Unplayable({ name: "Movie 1080p DV", desc: "", filename: "", addon: "", url: "" }), true)
     check("unplayable DV HDR fallback", Stream_Unplayable({ name: "Movie 1080p DV HDR", desc: "", filename: "", addon: "", url: "" }), false)
 
+    ' ---- Streams_CompatOrder: 4K/HEVC al final con bandera incompatible ----
+    mockReset()
+    m.testPrefs.rokuSafe = true
+    m.testPrefs.audioSafe = false
+    m.testPrefs.stereoOnly = false
+    m.devCaps = invalid
+    mixed = [
+        { name: "AIO 2160p x265 HDR", desc: "4K HEVC", filename: "a.mkv", addon: "AIO", url: "u1" },
+        { name: "AIO 1080p HEVC 10bit", desc: "x265", filename: "b.mkv", addon: "AIO", url: "u2" },
+        { name: "Torrentio 1080p x264", desc: "H.264 AAC", filename: "c.mkv", addon: "Tor", url: "u3" },
+        { name: "Torrentio 720p H264", desc: "WEB-DL", filename: "d.mkv", addon: "Tor", url: "u4" }
+    ]
+    compatList = Streams_CompatOrder(mixed)
+    check("compat order cantidad", compatList.Count(), 4)
+    check("compat primero 1080p h264", compatList[0].url, "u3")
+    check("compat segundo 720p h264", compatList[1].url, "u4")
+    check("compat tercero 4k hevc", compatList[2].url, "u1")
+    check("compat cuarto 1080p hevc", compatList[3].url, "u2")
+    check("compat bandera ok false", compatList[0].incompatible, false)
+    check("compat bandera incompat true", compatList[2].incompatible, true)
+    check("pick file no reusa hevc con rokuSafe", Autoplay_Pick(mixed, { file: "a.mkv", mode: "first" }), 2)
+
     finish()
 end sub

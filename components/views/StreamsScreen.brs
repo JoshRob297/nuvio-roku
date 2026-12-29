@@ -200,8 +200,15 @@ sub buildGrid()
             if showLogo then logo = Txt(s.logo)
             chips = s.chips
             if type(chips) <> "roArray" then chips = []
-            badges = s.badges
-            if type(badges) <> "roArray" then badges = []
+            badges = []
+            if s.incompatible = true
+                badges.Push({ n: L("No compatible"), c: "0xB83232E6", t: "0xFFFFFFFF" })
+            end if
+            if type(s.badges) = "roArray"
+                for each b in s.badges
+                    badges.Push(b)
+                end for
+            end if
             node.addFields({ sname: Txt(s.name), sdesc: Txt(s.desc), saddon: Txt(s.addon), slogo: logo, chips: chips, badges: badges, place: place })
             if node.sname = "" then node.sname = Txt(s.addon)
             m.shown.Push(i)
