@@ -521,6 +521,7 @@ const suites = [
   { name: "test_embedded_subs.brs", files: [...corePure, p("components/core/SubtitleContainer.brs"), p("components/core/EmbeddedSubs.brs"), assertLib] },
   { name: "test_embedded_state.brs", files: [...core, p("components/core/ChapterSkip.brs"), p("components/Store.brs"), p("components/views/PlayerExtras.brs"), assertLib] },
   { name: "test_phase6a.brs", files: [...core, p("components/Store.brs"), assertLib] },
+  { name: "test_track_prefs.brs", files: [...core, p("components/Store.brs"), assertLib] },
   { name: "test_chapters.brs", files: [...corePure, p("components/core/SubtitleContainer.brs"), p("components/core/ChapterSkip.brs"), assertLib] },
   { name: "test_chapter_skip.brs", files: [...corePure, p("components/core/ChapterSkip.brs"), assertLib] },
 ];

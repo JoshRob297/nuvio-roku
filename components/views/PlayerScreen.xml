@@ -14,6 +14,8 @@
         <field id="logo" type="string" onChange="onLogo" />
         <field id="metaPatch" type="assocarray" onChange="onMetaPatch" />
         <field id="extraSubs" type="array" onChange="onExtraSubs" />
+        <field id="extraSubsLoaded" type="boolean" value="false" onChange="onExtraSubsLoaded" />
+        <field id="trackPref" type="assocarray" alwaysNotify="true" />
         <field id="altAudio" type="boolean" value="false" />
         <field id="tsSource" type="boolean" value="false" />
         <field id="pipe" type="boolean" value="false" />

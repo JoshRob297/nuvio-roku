@@ -954,6 +954,17 @@ function Ex_EmbeddedPolicy(meta as object, ownOn as boolean, url as string) as o
     return { mode: "extract", reason: "probe_meta" }
 end function
 
+function Ex_SubPrefEmbMode(track as string) as string
+    t = Str_Of(track).Trim()
+    if t = "" then return ""
+    if Left(LCase(t), 4) = "http" then return ""
+    if Bool_Of(m.top.pipe, false) or Bool_Of(m.top.tsSource, false) then return "native"
+    meta = Ex_EmbeddedMeta(t)
+    pol = Ex_EmbeddedPolicy(meta, Bool_Of(m.ownRenderOn, false), Str_Of(Ex_StreamInfo().url))
+    if Str_Of(pol.mode) = "extract" then return "own"
+    return "native"
+end function
+
 sub Ex_StopEmbedded()
     if m.embTask <> invalid
         try

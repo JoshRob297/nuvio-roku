@@ -1193,3 +1193,762 @@ function Layout_BackdropEnabled(prefs as dynamic) as boolean
     if type(prefs) <> "roAssociativeArray" then return false
     return Bool_Of(prefs.alwaysBackdropLogo, false)
 end function
+
+' ---------------------------------------------------------------------------
+' Fase 6C: preferencias de audio y subtitulo por video y por perfil.
+' Funciones puras (sin IO, red ni L) compartidas por Store, PlayerScreen y tests.
+' ---------------------------------------------------------------------------
+function Tp_MaxEntries() as integer
+    return 300
+end function
+function Tp_GetField(obj as dynamic, names as object) as dynamic
+    if type(obj) <> "roAssociativeArray" then return invalid
+    if type(names) <> "roArray" then return invalid
+    for each key in names
+        if obj.DoesExist(key) and obj[key] <> invalid then return obj[key]
+    end for
+    return invalid
+end function
+function Tp_FirstText(obj as dynamic, names as object) as string
+    if type(obj) <> "roAssociativeArray" then return ""
+    if type(names) <> "roArray" then return ""
+    for each key in names
+        if obj.DoesExist(key) and obj[key] <> invalid
+            text = Str_Of(obj[key]).Trim()
+            if text <> "" then return text
+        end if
+    end for
+    return ""
+end function
+function Tp_NormText(raw as dynamic) as string
+    text = LCase(Str_Of(raw).Trim())
+    if text = "" then return ""
+    re = Re_Get("\s+", "")
+    if re = invalid then return text
+    return re.ReplaceAll(text, " ").Trim()
+end function
+function Tp_LangKey(raw as dynamic) as string
+    text = Str_Of(raw).Trim()
+    if text = "" then return ""
+    norm = Lang_Norm(text)
+    if norm = "und" or norm = "off" or norm = "none" or norm = "system" or norm = "device" or norm = "default" then return ""
+    return norm
+end function
+function Tp_LangScore(a as string, b as string) as integer
+    if a = "" or b = "" then return 0
+    na = Lang_Norm(a)
+    nb = Lang_Norm(b)
+    if na = "" or nb = "" or na = "und" or nb = "und" then return 0
+    if na = nb then return 3
+    return Lang_MatchScore(na, nb)
+end function
+function Tp_ManualFlag(raw as object, fallback = true as boolean) as boolean
+    if type(raw) <> "roAssociativeArray" then return fallback
+    v = Tp_GetField(raw, ["manual", "m"])
+    if v = invalid then return fallback
+    return Bool_Of(v, fallback)
+end function
+function Tp_VideoKey(kind as string, videoId as string, metaId = "" as string, season = -1 as integer, episode = -1 as integer) as string
+    k = LCase(kind.Trim())
+    if k = "tv" or k = "anime" or k = "show" then k = "series"
+    if k = "movie" or k = "film"
+        id = videoId.Trim()
+        if id = "" then id = metaId.Trim()
+        if id = "" then return ""
+        return "movie|" + id
+    end if
+    if season >= 0 and episode > 0
+        mid = metaId.Trim()
+        if mid = "" then mid = videoId.Trim()
+        if mid = "" then return ""
+        return "series|" + mid + "|s" + season.ToStr() + "|e" + episode.ToStr()
+    end if
+    id = videoId.Trim()
+    if id = "" then id = metaId.Trim()
+    if id = "" then return ""
+    return "series|" + id
+end function
+function Tp_UrlBase(url as string) as string
+    text = url.Trim()
+    if text = "" then return ""
+    q = Instr(1, text, "?")
+    if q > 0 then text = Left(text, q - 1)
+    h = Instr(1, text, "#")
+    if h > 0 then text = Left(text, h - 1)
+    return text
+end function
+
+' ---- Audio: captura, normalizacion y matching ----
+function Tp_AudioCodecOf(t as dynamic) as string
+    if type(t) <> "roAssociativeArray" then return ""
+    text = LCase(Tp_FirstText(t, ["Format", "format", "Codec", "codec"]) + " " + Tp_FirstText(t, ["Description", "description", "Name", "name"]))
+    if Instr(1, text, "truehd") > 0 or Instr(1, text, "mlp") > 0 then return "truehd"
+    if Instr(1, text, "dts") > 0 then return "dts"
+    if Instr(1, text, "eac3") > 0 or Instr(1, text, "e-ac-3") > 0 or Instr(1, text, "dd+") > 0 or Instr(1, text, "ddp") > 0 or Instr(1, text, "atmos") > 0 then return "eac3"
+    if Instr(1, text, "ac3") > 0 or Instr(1, text, "ac-3") > 0 or Instr(1, text, "dolby digital") > 0 then return "ac3"
+    if Instr(1, text, "flac") > 0 then return "flac"
+    if Instr(1, text, "opus") > 0 then return "opus"
+    if Instr(1, text, "vorbis") > 0 then return "vorbis"
+    if Instr(1, text, "pcm") > 0 then return "pcm"
+    return ""
+end function
+function Tp_AudioChannelsOf(t as dynamic) as string
+    if type(t) <> "roAssociativeArray" then return ""
+    raw = Tp_FirstText(t, ["Channels", "channels", "ChannelCount", "channelCount", "AudioChannels", "audioChannels"])
+    if raw <> "" then return Tp_NormText(raw)
+    text = LCase(Tp_FirstText(t, ["Description", "description", "Name", "name", "Title", "title"]))
+    if text = "" then return ""
+    re = Re_Get("(\b7\.1\b|\b5\.1\b|\b5\.0\b|\b2\.0\b|\bstereo\b|\bmono\b)", "i")
+    if re = invalid then return ""
+    found = re.Match(text)
+    if found.Count() > 1 then return LCase(found[1])
+    return ""
+end function
+function Tp_AudioTrackInfo(t as dynamic, index as integer) as object
+    return {
+        index: index
+        lang: Tp_LangKey(Tp_FirstText(t, ["Language", "language", "lang", "Lang"]))
+        name: Tp_NormText(Tp_FirstText(t, ["Name", "name", "Title", "title", "Description", "description", "TrackName", "trackName"]))
+        codec: Tp_AudioCodecOf(t)
+        channels: Tp_AudioChannelsOf(t)
+        trackId: Tp_FirstText(t, ["Track", "track", "TrackId", "trackId"])
+    }
+end function
+function Tp_NormalizeAudioPref(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray" then return invalid
+    lang = Tp_LangKey(Tp_FirstText(raw, ["lang", "language", "l"]))
+    name = Tp_NormText(Tp_FirstText(raw, ["name", "title", "n"]))
+    codecRaw = Tp_FirstText(raw, ["codec", "format", "c"])
+    codec = Tp_AudioCodecOf(raw)
+    if codec = "" then codec = LCase(codecRaw)
+    channels = Tp_NormText(Tp_FirstText(raw, ["channels", "channel", "ch"]))
+    index = ToInt(Tp_GetField(raw, ["index", "idx", "i"]), -1)
+    if lang = "" and name = "" and codec = "" and channels = "" and index < 0 then return invalid
+    return {
+        manual: Tp_ManualFlag(raw, true)
+        lang: lang
+        name: name
+        codec: codec
+        channels: channels
+        index: index
+    }
+end function
+function Tp_AudioPrefFromTrack(t as dynamic, index as integer) as dynamic
+    if type(t) <> "roAssociativeArray" then return invalid
+    info = Tp_AudioTrackInfo(t, index)
+    return Tp_NormalizeAudioPref({
+        manual: true
+        lang: info.lang
+        name: info.name
+        codec: info.codec
+        channels: info.channels
+        index: info.index
+    })
+end function
+function Tp_ScoreAudio(p as object, c as object) as object
+    score = 0
+    reason = ""
+    if p.lang <> ""
+        ls = Tp_LangScore(p.lang, c.lang)
+        if ls <= 0 then return { score: 0, reason: "" }
+        score = score + ls * 10
+        reason = "lang"
+    else
+        score = 5
+    end if
+    nameMatch = false
+    if p.name <> "" and c.name <> ""
+        if p.name = c.name
+            nameMatch = true
+        else
+            return { score: 0, reason: "" }
+        end if
+    end if
+    if nameMatch
+        score = score + 1000
+        reason = "name"
+    end if
+    codecMatch = false
+    if p.codec <> "" and c.codec <> ""
+        if p.codec = c.codec
+            codecMatch = true
+        else if not nameMatch
+            return { score: 0, reason: "" }
+        end if
+    end if
+    if codecMatch
+        score = score + 200
+        if reason = "" then reason = "codec"
+    end if
+    chMatch = false
+    if p.channels <> "" and c.channels <> ""
+        if p.channels = c.channels
+            chMatch = true
+        else if not nameMatch and not codecMatch
+            return { score: 0, reason: "" }
+        end if
+    end if
+    if chMatch then score = score + 80
+    if p.name <> "" or p.codec <> "" or p.channels <> ""
+        if not (nameMatch or codecMatch or chMatch)
+            if c.name = "" and c.codec = "" and c.channels = ""
+                score = score + 20
+                if reason = "" then reason = "lang"
+            else
+                return { score: 0, reason: "" }
+            end if
+        end if
+    else if p.lang = ""
+        score = 10
+        reason = "index"
+    end if
+    if p.index >= 0 and c.index = p.index then score = score + 3
+    return { score: score, reason: reason }
+end function
+function Tp_MatchAudio(prefRaw as dynamic, tracks as dynamic) as object
+    p = Tp_NormalizeAudioPref(prefRaw)
+    if p = invalid then return { matched: false, index: -1, reason: "no_pref", trackId: "" }
+    if type(tracks) <> "roArray" or tracks.Count() = 0 then return { matched: false, index: -1, reason: "no_tracks", trackId: "" }
+    bestScore = 0
+    bestIdx = -1
+    bestReason = ""
+    bestTrack = invalid
+    ties = []
+    for i = 0 to tracks.Count() - 1
+        c = Tp_AudioTrackInfo(tracks[i], i)
+        s = Tp_ScoreAudio(p, c)
+        if s.score > bestScore
+            bestScore = s.score
+            bestIdx = i
+            bestReason = s.reason
+            bestTrack = c
+            ties = [i]
+        else if s.score = bestScore and s.score > 0
+            ties.Push(i)
+        end if
+    end for
+    if bestScore <= 0 or bestIdx < 0 then return { matched: false, index: -1, reason: "missing", trackId: "" }
+    if ties.Count() > 1
+        chosen = -1
+        for each idx in ties
+            if idx = p.index then chosen = idx
+        end for
+        if chosen < 0 then return { matched: false, index: -1, reason: "ambiguous", trackId: "" }
+        bestIdx = chosen
+        bestReason = "index"
+    end if
+    if bestReason = "" then bestReason = "index"
+    return { matched: true, index: bestIdx, reason: bestReason, trackId: Str_Of(bestTrack.trackId) }
+end function
+function Tp_AudioRestoreAction(prefRaw as dynamic, tracks as dynamic, state as dynamic) as object
+    ctx = {}
+    if type(state) = "roAssociativeArray" then ctx = state
+    if Bool_Of(ctx.manualChosen, false) then return { action: "skip", index: -1, reason: "manual" }
+    if Bool_Of(ctx.done, false) then return { action: "skip", index: -1, reason: "done" }
+    p = Tp_NormalizeAudioPref(prefRaw)
+    if p = invalid then return { action: "auto", index: -1, reason: "no_pref" }
+    if type(tracks) <> "roArray" or tracks.Count() = 0 then return { action: "wait", index: -1, reason: "no_tracks" }
+    res = Tp_MatchAudio(p, tracks)
+    if Bool_Of(res.matched, false) then return { action: "select", index: ToInt(res.index, -1), reason: Str_Of(res.reason) }
+    return { action: "auto", index: -1, reason: Str_Of(res.reason) }
+end function
+
+' ---- Subtitulos: captura, normalizacion y matching ----
+function Tp_SubPrefOff() as object
+    return { type: "off", manual: true }
+end function
+function Tp_SubCodecOf(item as dynamic) as string
+    if type(item) <> "roAssociativeArray" then return ""
+    explicit = LCase(Tp_FirstText(item, ["format", "Format", "codec", "Codec", "SubFormat", "subformat"]))
+    if explicit <> "" then return explicit
+    hay = LCase(Tp_FirstText(item, ["release", "name", "title", "label", "trackName"]))
+    if hay = "" then return ""
+    for each code in ["pgs", "vobsub", "hdmv", "srt", "vtt", "ass", "ssa", "tx3g", "wvtt"]
+        if Instr(1, hay, code) > 0 then return code
+    end for
+    return ""
+end function
+function Tp_SubPrefInternal(item as dynamic, index as integer, embMode = "" as string) as dynamic
+    if type(item) <> "roAssociativeArray" then return invalid
+    lang = Tp_LangKey(Tp_FirstText(item, ["langKey", "language", "lang", "Language"]))
+    name = Tp_NormText(Tp_FirstText(item, ["release", "name", "title"]))
+    if name = "" then name = Tp_NormText(Tp_FirstText(item, ["trackName"]))
+    codec = Tp_SubCodecOf(item)
+    mode = LCase(Str_Of(embMode).Trim())
+    if mode <> "own" and mode <> "native" then mode = ""
+    if lang = "" and name = "" and codec = "" and index < 0 then return invalid
+    return {
+        type: "internal"
+        manual: true
+        lang: lang
+        name: name
+        codec: codec
+        index: index
+        embMode: mode
+        forced: Bool_Of(Tp_GetField(item, ["forced"]), false)
+        sdh: Bool_Of(Tp_GetField(item, ["sdh"]), false)
+    }
+end function
+function Tp_SubPrefExternal(item as dynamic, index as integer) as dynamic
+    if type(item) <> "roAssociativeArray" then return invalid
+    urlRaw = Tp_FirstText(item, ["url", "URL"])
+    if urlRaw = "" then return invalid
+    url = Sub_UrlKey(urlRaw)
+    if url = "" then return invalid
+    return {
+        type: "external"
+        manual: true
+        url: url
+        lang: Tp_LangKey(Tp_FirstText(item, ["langKey", "language", "lang", "Language"]))
+        name: Tp_NormText(Tp_FirstText(item, ["release", "name", "title"]))
+        addon: Tp_NormText(Tp_FirstText(item, ["provider", "addon", "addonName"]))
+        source: LCase(Str_Of(Tp_FirstText(item, ["sourceType", "source", "src"])).Trim())
+        codec: Tp_SubCodecOf(item)
+        index: index
+    }
+end function
+function Tp_SubPrefFromSelected(items as dynamic, url as string, embMode = "" as string) as dynamic
+    target = Str_Of(url).Trim()
+    if target = "" then return invalid
+    targetKey = Sub_UrlKey(target)
+    if type(items) = "roArray"
+        iIdx = 0
+        eIdx = 0
+        for each item in items
+            if type(item) <> "roAssociativeArray"
+                continue for
+            end if
+            st = LCase(Str_Of(Tp_GetField(item, ["sourceType", "source"])).Trim())
+            rawUrl = Tp_FirstText(item, ["url", "URL"])
+            trackName = Tp_FirstText(item, ["trackName"])
+            isMatch = (rawUrl <> "" and (rawUrl = target or Sub_UrlKey(rawUrl) = targetKey)) or (trackName <> "" and (trackName = target or Sub_UrlKey(trackName) = targetKey))
+            if st = "internal"
+                if isMatch then return Tp_SubPrefInternal(item, iIdx, embMode)
+                iIdx = iIdx + 1
+            else
+                if isMatch then return Tp_SubPrefExternal(item, eIdx)
+                eIdx = eIdx + 1
+            end if
+        end for
+    end if
+    if Left(LCase(target), 4) = "http" then return Tp_SubPrefExternal({ url: target }, 0)
+    return invalid
+end function
+function Tp_NormalizeSubPref(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray" then return invalid
+    typ = LCase(Str_Of(Tp_GetField(raw, ["type", "kind", "k"])).Trim())
+    manual = Tp_ManualFlag(raw, true)
+    if typ = "off" or typ = "disabled" or typ = "none" then return { type: "off", manual: manual }
+    if typ = "integrated" or typ = "embedded" then typ = "internal"
+    if typ = "addon" or typ = "url" then typ = "external"
+    if typ = "internal"
+        lang = Tp_LangKey(Tp_FirstText(raw, ["lang", "language", "l"]))
+        name = Tp_NormText(Tp_FirstText(raw, ["name", "title", "n"]))
+        if name = "" then name = Tp_NormText(Tp_FirstText(raw, ["trackName"]))
+        codec = LCase(Tp_FirstText(raw, ["codec", "format", "c"]))
+        index = ToInt(Tp_GetField(raw, ["index", "idx", "i"]), -1)
+        mode = LCase(Tp_FirstText(raw, ["embMode", "mode", "e"]))
+        if mode <> "own" and mode <> "native" then mode = ""
+        if lang = "" and name = "" and codec = "" and index < 0 then return invalid
+        return {
+            type: "internal"
+            manual: manual
+            lang: lang
+            name: name
+            codec: codec
+            index: index
+            embMode: mode
+            forced: Bool_Of(Tp_GetField(raw, ["forced", "f"]), false)
+            sdh: Bool_Of(Tp_GetField(raw, ["sdh", "h"]), false)
+        }
+    end if
+    if typ = "external"
+        url = Sub_UrlKey(Tp_FirstText(raw, ["url", "u"]))
+        if url = "" then return invalid
+        return {
+            type: "external"
+            manual: manual
+            url: url
+            lang: Tp_LangKey(Tp_FirstText(raw, ["lang", "language", "l"]))
+            name: Tp_NormText(Tp_FirstText(raw, ["name", "title", "n"]))
+            addon: Tp_NormText(Tp_FirstText(raw, ["addon", "provider", "d"]))
+            source: LCase(Tp_FirstText(raw, ["source", "sourceType", "s"]))
+            codec: LCase(Tp_FirstText(raw, ["codec", "format", "c"]))
+            index: ToInt(Tp_GetField(raw, ["index", "idx", "i"]), -1)
+        }
+    end if
+    return invalid
+end function
+function Tp_SubCandidate(item as object, idx as integer, isInternal as boolean) as object
+    st = LCase(Str_Of(Tp_GetField(item, ["sourceType", "source"])).Trim())
+    lang = Tp_LangKey(Tp_FirstText(item, ["langKey", "language", "lang", "Language"]))
+    name = Tp_NormText(Tp_FirstText(item, ["release", "name", "title"]))
+    if name = "" then name = Tp_NormText(Tp_FirstText(item, ["trackName"]))
+    rawUrl = Tp_FirstText(item, ["url", "URL"])
+    trackName = Tp_FirstText(item, ["trackName"])
+    if rawUrl = "" then rawUrl = trackName
+    return {
+        index: idx
+        source: st
+        internal: isInternal
+        lang: lang
+        name: name
+        codec: Tp_SubCodecOf(item)
+        url: rawUrl
+        urlKey: Sub_UrlKey(rawUrl)
+        urlBase: Tp_UrlBase(Sub_UrlKey(rawUrl))
+        addon: Tp_NormText(Tp_FirstText(item, ["provider", "addon", "addonName"]))
+        forced: Bool_Of(Tp_GetField(item, ["forced"]), false)
+        sdh: Bool_Of(Tp_GetField(item, ["sdh"]), false)
+    }
+end function
+function Tp_ScoreInternalSub(p as object, c as object) as object
+    score = 0
+    reason = ""
+    if p.lang <> ""
+        ls = Tp_LangScore(p.lang, c.lang)
+        if ls <= 0 then return { score: 0, reason: "" }
+        score = score + ls * 10
+        reason = "lang"
+    else
+        score = 5
+    end if
+    nameMatch = false
+    if p.name <> "" and c.name <> ""
+        if p.name = c.name
+            nameMatch = true
+        else
+            return { score: 0, reason: "" }
+        end if
+    end if
+    if nameMatch
+        score = score + 1000
+        reason = "name"
+    end if
+    codecMatch = false
+    if p.codec <> "" and c.codec <> ""
+        if p.codec = c.codec
+            codecMatch = true
+        else if not nameMatch
+            return { score: 0, reason: "" }
+        end if
+    end if
+    if codecMatch
+        score = score + 200
+        if reason = "" then reason = "codec"
+    end if
+    if p.name <> "" or p.codec <> ""
+        if not (nameMatch or codecMatch)
+            if c.name = "" and c.codec = ""
+                score = score + 20
+                if reason = "" then reason = "lang"
+            else
+                return { score: 0, reason: "" }
+            end if
+        end if
+    else if p.lang = ""
+        score = 10
+        reason = "index"
+    end if
+    if p.index >= 0 and c.index = p.index then score = score + 3
+    return { score: score, reason: reason }
+end function
+function Tp_ScoreExternalSub(p as object, c as object) as object
+    pUrlKey = Sub_UrlKey(Str_Of(p.url))
+    pUrlBase = Tp_UrlBase(pUrlKey)
+    urlMatch = false
+    urlBaseMatch = false
+    nameMatch = false
+    if pUrlKey <> "" and c.urlKey = pUrlKey
+        urlMatch = true
+    else if pUrlBase <> "" and c.urlBase = pUrlBase
+        urlBaseMatch = true
+    else
+        if p.name <> "" and c.name <> ""
+            if p.name = c.name
+                nameMatch = true
+            else
+                return { score: 0, reason: "" }
+            end if
+        else if p.name = "" and c.name = ""
+            return { score: 0, reason: "" }
+        end if
+    end if
+    if not urlMatch and not urlBaseMatch
+        if p.lang <> "" and c.lang <> "" and Tp_LangScore(p.lang, c.lang) <= 0
+            return { score: 0, reason: "" }
+        end if
+    end if
+    score = 0
+    reason = ""
+    if urlMatch
+        score = 1000
+        reason = "url"
+    else if urlBaseMatch
+        score = 600
+        reason = "url_base"
+    else if nameMatch
+        score = 800
+        reason = "name"
+    end if
+    if p.lang <> "" and c.lang <> ""
+        ls = Tp_LangScore(p.lang, c.lang)
+        if ls > 0 then score = score + ls * 10
+    end if
+    if p.addon <> "" and c.addon <> "" and p.addon = c.addon then score = score + 30
+    if p.codec <> "" and c.codec <> "" and p.codec = c.codec then score = score + 10
+    if p.index >= 0 and c.index = p.index then score = score + 3
+    return { score: score, reason: reason }
+end function
+function Tp_MatchSubtitle(prefRaw as dynamic, items as dynamic) as object
+    p = Tp_NormalizeSubPref(prefRaw)
+    if p = invalid then return { matched: false, index: -1, sourceIndex: -1, url: "", type: "", reason: "no_pref" }
+    if type(items) <> "roArray" or items.Count() = 0 then return { matched: false, index: -1, sourceIndex: -1, url: "", type: Str_Of(p.type), reason: "no_items" }
+    wantInternal = Str_Of(p.type) = "internal"
+    bestScore = 0
+    bestIndex = -1
+    bestSourceIndex = -1
+    bestReason = ""
+    bestCand = invalid
+    tieItems = []
+    tieSource = []
+    tieReason = []
+    iIdx = 0
+    eIdx = 0
+    for i = 0 to items.Count() - 1
+        item = items[i]
+        if type(item) <> "roAssociativeArray"
+            continue for
+        end if
+        st = LCase(Str_Of(Tp_GetField(item, ["sourceType", "source"])).Trim())
+        isInternal = (st = "internal")
+        sourceIdx = eIdx
+        if isInternal
+            sourceIdx = iIdx
+            iIdx = iIdx + 1
+        else
+            eIdx = eIdx + 1
+        end if
+        if isInternal <> wantInternal then continue for
+        c = Tp_SubCandidate(item, sourceIdx, isInternal)
+        if wantInternal
+            c.name = Tp_NormText(Tp_FirstText(item, ["release", "name", "title"]))
+            if c.name = "" then c.name = Tp_NormText(Tp_FirstText(item, ["trackName"]))
+        end if
+        scoreRes = invalid
+        if wantInternal
+            scoreRes = Tp_ScoreInternalSub(p, c)
+        else
+            scoreRes = Tp_ScoreExternalSub(p, c)
+        end if
+        if scoreRes.score > bestScore
+            bestScore = scoreRes.score
+            bestIndex = i
+            bestSourceIndex = sourceIdx
+            bestReason = scoreRes.reason
+            bestCand = c
+            tieItems = [i]
+            tieSource = [sourceIdx]
+            tieReason = [scoreRes.reason]
+        else if scoreRes.score = bestScore and scoreRes.score > 0
+            tieItems.Push(i)
+            tieSource.Push(sourceIdx)
+            tieReason.Push(scoreRes.reason)
+        end if
+    end for
+    if bestScore <= 0 or bestIndex < 0 then return { matched: false, index: -1, sourceIndex: -1, url: "", type: Str_Of(p.type), reason: "missing" }
+    if tieItems.Count() > 1
+        chosenTie = -1
+        for ti = 0 to tieItems.Count() - 1
+            if tieSource[ti] = p.index then chosenTie = ti
+        end for
+        if chosenTie < 0 then return { matched: false, index: -1, sourceIndex: -1, url: "", type: Str_Of(p.type), reason: "ambiguous" }
+        itemAt = tieItems[chosenTie]
+        srcAt = tieSource[chosenTie]
+        cAt = Tp_SubCandidate(items[itemAt], srcAt, wantInternal)
+        if wantInternal
+            cAt.name = Tp_NormText(Tp_FirstText(items[itemAt], ["release", "name", "title"]))
+            if cAt.name = "" then cAt.name = Tp_NormText(Tp_FirstText(items[itemAt], ["trackName"]))
+        end if
+        return {
+            matched: true
+            index: itemAt
+            sourceIndex: srcAt
+            url: Str_Of(cAt.url)
+            type: Str_Of(p.type)
+            reason: "index"
+        }
+    end if
+    if bestCand = invalid then return { matched: false, index: -1, sourceIndex: -1, url: "", type: Str_Of(p.type), reason: "missing" }
+    return {
+        matched: true
+        index: bestIndex
+        sourceIndex: bestSourceIndex
+        url: Str_Of(bestCand.url)
+        type: Str_Of(p.type)
+        reason: bestReason
+    }
+end function
+function Tp_SubRestoreAction(prefRaw as dynamic, items as dynamic, state as dynamic) as object
+    ctx = {}
+    if type(state) = "roAssociativeArray" then ctx = state
+    if Bool_Of(ctx.manualChosen, false) then return { action: "skip", url: "", type: "", reason: "manual" }
+    if Bool_Of(ctx.done, false) then return { action: "skip", url: "", type: "", reason: "done" }
+    p = Tp_NormalizeSubPref(prefRaw)
+    if p = invalid then return { action: "none", url: "", type: "", reason: "no_pref" }
+    typ = Str_Of(p.type)
+    if typ = "off" then return { action: "off", url: "", type: "off", reason: "saved_off" }
+    if typ = "internal"
+        if not Bool_Of(ctx.internalReady, true) then return { action: "wait", url: "", type: "internal", reason: "internal_not_ready" }
+        res = Tp_MatchSubtitle(p, items)
+        if Bool_Of(res.matched, false) then return { action: "select", url: Str_Of(res.url), type: "internal", reason: Str_Of(res.reason) }
+        return { action: "fallback", url: "", type: "internal", reason: "missing" }
+    end if
+    if typ = "external"
+        res = Tp_MatchSubtitle(p, items)
+        if Bool_Of(res.matched, false) then return { action: "select", url: Str_Of(res.url), type: "external", reason: Str_Of(res.reason) }
+        if not Bool_Of(ctx.extraLoaded, true) then return { action: "wait", url: "", type: "external", reason: "extra_not_loaded" }
+        return { action: "fallback", url: "", type: "external", reason: "missing" }
+    end if
+    return { action: "fallback", url: "", type: typ, reason: "unknown_type" }
+end function
+
+' ---- Persistencia pura: mapa por perfil, poda LRU/FIFO y limpieza ----
+function Tp_SanitizeEntry(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray" then return invalid
+    entry = { updatedAt: ToInt(Tp_GetField(raw, ["updatedAt", "t"]), 0) }
+    hasData = false
+    subRaw = Tp_GetField(raw, ["subtitle", "sub", "s"])
+    if subRaw <> invalid
+        subNorm = Tp_NormalizeSubPref(subRaw)
+        if subNorm <> invalid
+            entry.subtitle = subNorm
+            hasData = true
+        end if
+    end if
+    audioRaw = Tp_GetField(raw, ["audio", "a"])
+    if audioRaw <> invalid
+        audioNorm = Tp_NormalizeAudioPref(audioRaw)
+        if audioNorm <> invalid
+            entry.audio = audioNorm
+            hasData = true
+        end if
+    end if
+    if not hasData then return invalid
+    return entry
+end function
+function Tp_SanitizeMap(raw as dynamic) as object
+    out = {}
+    if type(raw) <> "roAssociativeArray" then return out
+    for each k in raw.Keys()
+        key = Str_Of(k).Trim()
+        if key = "" then continue for
+        entry = Tp_SanitizeEntry(raw[k])
+        if entry <> invalid then out[key] = entry
+    end for
+    return out
+end function
+function Tp_CopyEntry(entry as object) as object
+    out = { updatedAt: ToInt(Tp_GetField(entry, ["updatedAt", "t"]), 0) }
+    if type(entry) = "roAssociativeArray"
+        if entry.DoesExist("subtitle") then out.subtitle = entry.subtitle
+        if entry.DoesExist("audio") then out.audio = entry.audio
+    end if
+    return out
+end function
+function Tp_GetPref(map as dynamic, videoKey as string, kind as string) as dynamic
+    if type(map) <> "roAssociativeArray" then return invalid
+    key = Str_Of(videoKey).Trim()
+    if key = "" then return invalid
+    if not map.DoesExist(key) then return invalid
+    entry = map[key]
+    if type(entry) <> "roAssociativeArray" then return invalid
+    k = LCase(Str_Of(kind).Trim())
+    if k = "audio"
+        if not entry.DoesExist("audio") then return invalid
+        return Tp_NormalizeAudioPref(entry.audio)
+    end if
+    if k = "subtitle" or k = "sub"
+        if not entry.DoesExist("subtitle") then return invalid
+        return Tp_NormalizeSubPref(entry.subtitle)
+    end if
+    return invalid
+end function
+function Tp_SetPref(map as dynamic, videoKey as string, kind as string, prefRaw as dynamic, now = 0 as integer, maxEntries = 0 as integer, manual = true as boolean) as object
+    out = Tp_SanitizeMap(map)
+    if not manual then return out
+    key = Str_Of(videoKey).Trim()
+    if key = "" then return out
+    k = LCase(Str_Of(kind).Trim())
+    pref = invalid
+    if k = "audio"
+        pref = Tp_NormalizeAudioPref(prefRaw)
+    else if k = "subtitle" or k = "sub"
+        k = "subtitle"
+        pref = Tp_NormalizeSubPref(prefRaw)
+    else
+        return out
+    end if
+    if pref = invalid then return out
+    if not Tp_ManualFlag(pref, true) then return out
+    pref.manual = true
+    entry = { updatedAt: ToInt(now, 0) }
+    if out.DoesExist(key) and type(out[key]) = "roAssociativeArray"
+        old = out[key]
+        if old.DoesExist("subtitle") then entry.subtitle = old.subtitle
+        if old.DoesExist("audio") then entry.audio = old.audio
+    end if
+    if k = "audio" then entry.audio = pref else entry.subtitle = pref
+    out[key] = entry
+    limit = ToInt(maxEntries, 0)
+    if limit <= 0 then limit = Tp_MaxEntries()
+    while out.Count() > limit
+        oldestKey = ""
+        oldestAt = 2147483647
+        for each ek in out.Keys()
+            at = 0
+            if type(out[ek]) = "roAssociativeArray" then at = ToInt(Tp_GetField(out[ek], ["updatedAt", "t"]), 0)
+            if at < oldestAt or (at = oldestAt and (oldestKey = "" or Str_Of(ek) < oldestKey))
+                oldestAt = at
+                oldestKey = Str_Of(ek)
+            end if
+        end for
+        if oldestKey = "" then exit while
+        out.Delete(oldestKey)
+    end while
+    return out
+end function
+function Tp_ForgetPref(map as dynamic, videoKey as string, kind = "" as string) as object
+    out = Tp_SanitizeMap(map)
+    key = Str_Of(videoKey).Trim()
+    if key = "" or not out.DoesExist(key) then return out
+    k = LCase(Str_Of(kind).Trim())
+    if k = "" or k = "all" or k = "both"
+        out.Delete(key)
+        return out
+    end if
+    entry = out[key]
+    if type(entry) <> "roAssociativeArray" then
+        out.Delete(key)
+        return out
+    end if
+    if k = "audio" and entry.DoesExist("audio") then entry.Delete("audio")
+    if (k = "subtitle" or k = "sub") and entry.DoesExist("subtitle") then entry.Delete("subtitle")
+    if not entry.DoesExist("audio") and not entry.DoesExist("subtitle") then out.Delete(key)
+    return out
+end function
+function Tp_Serialize(map as dynamic) as string
+    return FormatJson(Tp_SanitizeMap(map))
+end function
+function Tp_Deserialize(text as dynamic) as object
+    if not IsStr(text) then return {}
+    raw = Str_Of(text)
+    if raw.Trim() = "" then return {}
+    parsed = invalid
+    try
+        parsed = ParseJson(raw)
+    catch e
+        return {}
+    end try
+    return Tp_SanitizeMap(parsed)
+end function
