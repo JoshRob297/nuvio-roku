@@ -52,6 +52,120 @@ function Img_Sized(url as string, size as string) as string
     if current <> "original" and Val(Mid(current, 2)) <= Val(Mid(size, 2)) then return url
     return Left(url, start - 1) + size + Mid(url, slash)
 end function
+
+' ---- Fase 7: limites de textura para Hero/backdrops y resolucion de fondos ----
+' La UI de Roku en TV 720p es 1280x720: cargar arte mayor dispara sg.scene.bitmap.big
+' y consume VRAM sin beneficio visible. Los topes se aplican con loadDisplayMode
+' limitSize para que el bitmap decodificado no exceda el presupuesto por perfil/UI.
+function Art_UiName() as string
+    try
+        r = CreateObject("roDeviceInfo").GetUIResolution()
+        if type(r) = "roAssociativeArray" and r.name <> invalid
+            n = Str_Of(r.name).Trim()
+            if n <> "" then return n
+        end if
+    catch e
+    end try
+    return "hd"
+end function
+
+function Art_ProfileOf(g as dynamic) as string
+    try
+        if type(g) = "roAssociativeArray" then
+            if g.DoesExist("perfProfile") then
+                p = Perf_NormalizeProfile(Str_Of(g.perfProfile))
+                if p <> "" then return p
+            end if
+        else if g <> invalid and g.hasField("perfProfile") then
+            p = Perf_NormalizeProfile(Str_Of(g.perfProfile))
+            if p <> "" then return p
+        end if
+    catch e
+    end try
+    return "low"
+end function
+
+function Art_HeroDims(profile as dynamic, ui as dynamic) as object
+    p = Perf_NormalizeProfile(profile)
+    if p = "" then p = "low"
+    u = LCase(Str_Of(ui).Trim())
+    maxW = 1280
+    maxH = 720
+    if u = "sd" then
+        maxW = 854
+        maxH = 480
+    else if u = "hd" then
+        maxW = 1280
+        maxH = 720
+    else if u = "fhd" or u = "4k" or u = "uhd" then
+        maxW = 1920
+        maxH = 1080
+    end if
+    if p = "low" then
+        if maxW > 960 then maxW = 960
+        if maxH > 540 then maxH = 540
+    else if p = "mid" then
+        if maxW > 1280 then maxW = 1280
+        if maxH > 720 then maxH = 720
+    end if
+    return { w: maxW, h: maxH }
+end function
+
+function Art_ImageSize(kind as string, profile as dynamic) as string
+    p = Perf_NormalizeProfile(profile)
+    if p = "" then p = "low"
+    k = LCase(Str_Of(kind).Trim())
+    if k = "logo" then
+        if p = "low" then return "w342"
+        return "w500"
+    end if
+    if p = "low" then return "w780"
+    return "w1280"
+end function
+
+function Art_IsLocal(url as string) as boolean
+    low = LCase(Str_Of(url).Trim())
+    if low = "" then return false
+    return Left(low, 8) = "cachefs:" or Left(low, 5) = "tmp:/"
+end function
+
+' Si el item ya fue localizado a cachefs:/p/ para la tarjeta, el fondo del Hero
+' debe usar la URL remota original (no el poster cacheado en resolucion nativa).
+function Art_Uncache(url as string, remote as string) as string
+    u = Str_Of(url).Trim()
+    r = Str_Of(remote).Trim()
+    if u = "" then return r
+    if Art_IsLocal(u) and r <> "" then return r
+    return u
+end function
+
+function Art_HeroBg(background as string, remote as string, poster as string, metaId as string) as string
+    bg = Str_Of(background).Trim()
+    if Art_IsLocal(bg) then bg = ""
+    if bg <> "" then return bg
+    mid = Str_Of(metaId).Trim()
+    if Left(mid, 2) = "tt" then
+        base = mid.Split(":")[0]
+        b2 = Img_Background(base)
+        if b2 <> "" then return b2
+    end if
+    r = Str_Of(remote).Trim()
+    if r <> "" then return r
+    return Str_Of(poster).Trim()
+end function
+
+sub Art_ClampNode(node as dynamic, w as integer, h as integer)
+    if node = invalid then return
+    if w <= 0 or h <= 0 then return
+    try
+        node.loadDisplayMode = "limitSize"
+        node.loadWidth = w
+        node.loadHeight = h
+    catch e
+    end try
+end sub
+
+
 function Str_Any(v as dynamic) as string
     if v = invalid then return ""
     if IsStr(v) then return v

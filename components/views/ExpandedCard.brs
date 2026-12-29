@@ -58,6 +58,8 @@ sub onUnmount()
     Video_Drop()
     if m.tween <> invalid then m.tween.unobserveField("opacity")
     if m.logo <> invalid then m.logo.unobserveField("loadStatus")
+    if m.art <> invalid then m.art.uri = ""
+    if m.logo <> invalid then m.logo.uri = ""
     m.top.visible = false
 end sub
 
@@ -68,12 +70,14 @@ sub onData()
     m.toW = d.toW
     m.top.translation = [d.x, d.y]
     m.top.h = d.h
-    m.art.uri = Img_Sized(Str_Of(d.background), "w1280")
+    artDims = Art_HeroDims(Art_ProfileOf(m.global), Art_UiName())
+    Art_ClampNode(m.art, artDims.w, artDims.h)
+    m.art.uri = Img_Sized(Str_Of(d.background), Art_ImageSize("background", Art_ProfileOf(m.global)))
     m.title.text = Str_Of(d.title)
     m.logoReady = false
     m.logo.visible = false
     m.title.visible = false
-    m.logo.uri = Img_Sized(Str_Of(d.logo), "w500")
+    m.logo.uri = Img_Sized(Str_Of(d.logo), Art_ImageSize("logo", Art_ProfileOf(m.global)))
     Video_Drop()
     m.caps.visible = Mask_NeedCaps()
     if m.global.hasField("accent") then m.ring.blendColor = m.global.accent
