@@ -348,7 +348,7 @@ end function
 ' ---------- Punto de entrada ----------
 
 function Sub_Parse(src as object) as object
-    out = { ok: false, kind: "", reason: "", cues: [], tracks: [], info: {}, stats: {} }
+    out = { ok: false, kind: "", reason: "", cues: [], tracks: [], chapters: [], chaptersReason: "no_chapters", info: {}, stats: {} }
     if src = invalid or type(src) <> "roAssociativeArray" then
         out.reason = "invalid_source"
         return out
@@ -397,7 +397,26 @@ function Sub_Parse(src as object) as object
     out.stats = { requests: ToInt(src.reqCount, 0), bytes: ToInt(src.bytesUsed, 0) }
     if type(out.cues) <> "roArray" then out.cues = []
     if type(out.tracks) <> "roArray" then out.tracks = []
+    if type(out.chapters) <> "roArray" then out.chapters = []
+    if out.chaptersReason = invalid or Str_Of(out.chaptersReason) = ""
+        if out.chapters.Count() > 0 then
+            out.chaptersReason = ""
+        else
+            out.chaptersReason = "no_chapters"
+        end if
+    end if
     return out
+end function
+
+' Presupuesto ligero para modo solo-capitulos (sin escanear clusters de video).
+function Sub_ChaptersBudgetFor(profile as dynamic) as object
+    p = LCase(Str_Of(profile))
+    if p = "high"
+        return { profile: "high", maxReq: 3, maxBytes: 524288&, win: 262144, probeBytes: 65536, probeTimeoutMs: 3000, maxClusters: 0, maxCues: 0, timeoutMs: 12000 }
+    else if p = "mid"
+        return { profile: "mid", maxReq: 3, maxBytes: 393216&, win: 131072, probeBytes: 65536, probeTimeoutMs: 3000, maxClusters: 0, maxCues: 0, timeoutMs: 10000 }
+    end if
+    return { profile: "low", maxReq: 2, maxBytes: 196608&, win: 65536, probeBytes: 65536, probeTimeoutMs: 2500, maxClusters: 0, maxCues: 0, timeoutMs: 8000 }
 end function
 
 ' ---------- EBML / MKV ----------
@@ -914,8 +933,169 @@ function Sub_MkvReadClusterBlocks(buf as dynamic, clusterStart as integer, count
     return out
 end function
 
+' ---------- Capitulos MKV/WebM (EBML Chapters) y MP4 (chpl) ----------
+
+function Sub_LangBase(tag as string) as string
+    t = LCase(Str_Of(tag).Trim())
+    if t = "" then return ""
+    cut = Instr(1, t, "-")
+    if cut > 0 then t = Left(t, cut - 1)
+    cut = Instr(1, t, "_")
+    if cut > 0 then t = Left(t, cut - 1)
+    return t
+end function
+
+function Sub_LangCanon(tag as string) as string
+    b = Sub_LangBase(tag)
+    if b = "" then return ""
+    map = { spa: "es", es: "es", eng: "en", en: "en", por: "pt", pt: "pt", fra: "fr", fre: "fr", fr: "fr", deu: "de", ger: "de", de: "de", ita: "it", it: "it", jpn: "ja", ja: "ja", kor: "ko", ko: "ko", zho: "zh", chi: "zh", zh: "zh", rus: "ru", ru: "ru", pol: "pl", pl: "pl", nld: "nl", dut: "nl", nl: "nl", tur: "tr", tr: "tr", ron: "ro", rum: "ro", ro: "ro", hun: "hu", hu: "hu", ces: "cs", cze: "cs", cs: "cs" }
+    if map.DoesExist(b) then return map[b]
+    return b
+end function
+
+function Sub_LangMatches(tag as string, want as string) as boolean
+    a = Sub_LangCanon(tag)
+    b = Sub_LangCanon(want)
+    if a = "" or b = "" then return false
+    return a = b
+end function
+
+function Sub_ChaptersPickDisplay(displays as object, prefLangs as dynamic) as string
+    if type(displays) <> "roArray" or displays.Count() = 0 then return ""
+    if type(prefLangs) = "roArray"
+        for each pref in prefLangs
+            want = Str_Of(pref)
+            if want = "" then continue for
+            for each d in displays
+                if Sub_LangMatches(Str_Of(d.lang), want) or Sub_LangMatches(Str_Of(d.ietf), want)
+                    return Str_Of(d.title)
+                end if
+            end for
+        end for
+    end if
+    return Str_Of(displays[0].title)
+end function
+
+function Sub_MkvChapterDisplay(buf as dynamic, start as integer, count as integer) as object
+    disp = { title: "", lang: "", ietf: "" }
+    p0 = start
+    limit = start + count
+    while p0 < limit
+        el = Sub_EbmlHeader(buf, p0, limit)
+        if not el.ok then exit while
+        endPos = limit
+        if not el.unknown then endPos = ToInt(el.dataOff + el.size, 0)
+        if endPos > limit or endPos < ToInt(el.dataOff, 0) then exit while
+        d = ToInt(el.dataOff, 0)
+        ln = ToInt(el.size, 0)
+        if el.id = &h85 then disp.title = Sub_ReadStr(buf, d, ln)
+        if el.id = &h437C then disp.lang = Sub_ReadStr(buf, d, ln)
+        if el.id = &h437D then disp.ietf = Sub_ReadStr(buf, d, ln)
+        p0 = endPos
+    end while
+    return disp
+end function
+
+function Sub_MkvChapterAtom(buf as dynamic, start as integer, count as integer, prefLangs as dynamic) as dynamic
+    hasStart = false
+    startNs = 0&
+    hasEnd = false
+    endNs = 0&
+    displays = []
+    p0 = start
+    limit = start + count
+    while p0 < limit
+        el = Sub_EbmlHeader(buf, p0, limit)
+        if not el.ok then exit while
+        endPos = limit
+        if not el.unknown then endPos = ToInt(el.dataOff + el.size, 0)
+        if endPos > limit or endPos < ToInt(el.dataOff, 0) then exit while
+        d = ToInt(el.dataOff, 0)
+        ln = ToInt(el.size, 0)
+        if el.id = &h91
+            startNs = Sub_EbmlUint(buf, d, ln)
+            hasStart = true
+        else if el.id = &h92
+            endNs = Sub_EbmlUint(buf, d, ln)
+            hasEnd = true
+        else if el.id = &h80
+            displays.Push(Sub_MkvChapterDisplay(buf, d, ln))
+        end if
+        p0 = endPos
+    end while
+    if not hasStart then return invalid
+    ch = { startMs: startNs / 1000000.0, title: Sub_ChaptersPickDisplay(displays, prefLangs) }
+    if hasEnd and endNs > startNs then ch.endMs = endNs / 1000000.0
+    return ch
+end function
+
+function Sub_MkvChapters(buf as dynamic, start as integer, count as integer, prefLangs as dynamic) as object
+    out = []
+    p0 = start
+    limit = start + count
+    while p0 < limit and out.Count() = 0
+        el = Sub_EbmlHeader(buf, p0, limit)
+        if not el.ok then exit while
+        endPos = limit
+        if not el.unknown then endPos = ToInt(el.dataOff + el.size, 0)
+        if endPos > limit or endPos < ToInt(el.dataOff, 0) then exit while
+        if el.id = &h45B9
+            p2 = ToInt(el.dataOff, 0)
+            while p2 < endPos
+                chEl = Sub_EbmlHeader(buf, p2, endPos)
+                if not chEl.ok then exit while
+                chEnd = endPos
+                if not chEl.unknown then chEnd = ToInt(chEl.dataOff + chEl.size, 0)
+                if chEnd > endPos or chEnd < ToInt(chEl.dataOff, 0) then exit while
+                if chEl.id = &hB6
+                    ch = Sub_MkvChapterAtom(buf, ToInt(chEl.dataOff, 0), ToInt(chEl.size, 0), prefLangs)
+                    if ch <> invalid then out.Push(ch)
+                end if
+                p2 = chEnd
+            end while
+        end if
+        p0 = endPos
+    end while
+    return Sub_ChaptersNormalize(out)
+end function
+
+function Sub_ChaptersNormalize(list as dynamic) as object
+    if type(list) <> "roArray" then return []
+    out = []
+    for each c in list
+        if type(c) <> "roAssociativeArray" then continue for
+        s = c.startMs
+        if s = invalid then continue for
+        if s < 0 then continue for
+        ch = { startMs: s * 1.0, title: Str_Of(c.title).Trim() }
+        if c.endMs <> invalid then
+            e = c.endMs * 1.0
+            if e > ch.startMs then ch.endMs = e
+        end if
+        out.Push(ch)
+        if out.Count() >= 500 then exit for
+    end for
+    n = out.Count()
+    if n < 2 then return out
+    for i = 1 to n - 1
+        cur = out[i]
+        j = i - 1
+        while j >= 0 and out[j].startMs > cur.startMs
+            out[j + 1] = out[j]
+            j = j - 1
+        end while
+        out[j + 1] = cur
+    end for
+    uniq = []
+    for each c in out
+        if uniq.Count() > 0 and uniq[uniq.Count() - 1].startMs = c.startMs then continue for
+        uniq.Push(c)
+    end for
+    return uniq
+end function
+
 function Sub_ParseMkv(src as object, ctx as object) as object
-    out = { ok: false, kind: "mkv", reason: "", cues: [], tracks: [], info: {}, stats: {} }
+    out = { ok: false, kind: "mkv", reason: "", cues: [], tracks: [], chapters: [], chaptersReason: "no_chapters", info: {}, stats: {} }
     head = Sub_CtxGet(ctx, 0&, 16)
     if head = invalid then
         out.reason = "range_read_failed"
@@ -946,6 +1126,9 @@ function Sub_ParseMkv(src as object, ctx as object) as object
 
     seek = {}
     tracks = []
+    chapters = []
+    prefLangs = src.prefLangs
+    if type(prefLangs) <> "roArray" then prefLangs = []
     tsScale = 1000000&
     cuePoints = []
     firstWin = src.win
@@ -984,6 +1167,11 @@ function Sub_ParseMkv(src as object, ctx as object) as object
             if cnt > 262144 then cnt = 262144
             content = Sub_CtxGet(ctx, absData, cnt)
             if content <> invalid then cuePoints = Sub_MkvCuePoints(content, 0, content.Count())
+        else if el.id = &h1043A770
+            cnt = ToInt(el.size, 0)
+            if cnt > 131072 then cnt = 131072
+            content = Sub_CtxGet(ctx, absData, cnt)
+            if content <> invalid then chapters = Sub_MkvChapters(content, 0, content.Count(), prefLangs)
         else if el.id = &h1F43B675
             ' No escanear clusters en la ventana inicial: se saltan por tamano.
         end if
@@ -1009,6 +1197,25 @@ function Sub_ParseMkv(src as object, ctx as object) as object
             end if
         end if
     end if
+    ' Capitulos via SeekHead si no estaban en la primera ventana.
+    if chapters.Count() = 0
+        chKey = (&h1043A770).ToStr()
+        if seek.DoesExist(chKey)
+            abs = segData + seek[chKey]
+            hdr = Sub_CtxGet(ctx, abs, 16)
+            if hdr <> invalid
+                el = Sub_EbmlHeader(hdr, 0, hdr.Count())
+                if el.ok and el.id = &h1043A770 and not el.unknown
+                    cnt = ToInt(el.size, 0)
+                    if cnt > 131072 then cnt = 131072
+                    content = Sub_CtxGet(ctx, abs + el.headerLen, cnt)
+                    if content <> invalid then chapters = Sub_MkvChapters(content, 0, content.Count(), prefLangs)
+                end if
+            end if
+        end if
+    end if
+    out.chapters = chapters
+    if chapters.Count() > 0 then out.chaptersReason = "" else out.chaptersReason = "no_chapters"
     if tracks.Count() = 0
         out.reason = "tracks_not_found"
         return out
@@ -1432,8 +1639,256 @@ function Sub_Mp4Lang(packed as longinteger) as string
     return s
 end function
 
+function Sub_Mp4ChplTry(buf as dynamic, off as integer, limit as integer) as dynamic
+    if off < 0 or off >= limit then return invalid
+    cnt = Sub_ByteAt(buf, off)
+    if cnt <= 0 or cnt > 200 then return invalid
+    out = []
+    p = off + 1
+    for i = 0 to cnt - 1
+        if p + 9 > limit then return invalid
+        ticks = Sub_U64BE(buf, p)
+        if ticks < 0& then return invalid
+        tlen = Sub_ByteAt(buf, p + 8)
+        p = p + 9
+        if tlen < 0 or p + tlen > limit then return invalid
+        title = ""
+        if tlen > 0 then title = Sub_ReadStr(buf, p, tlen)
+        out.Push({ startMs: ticks / 10000.0, title: title.Trim() })
+        p = p + tlen
+    end for
+    return out
+end function
+
+function Sub_Mp4ChplChapters(buf as dynamic, start as integer, count as integer) as object
+    limit = start + count
+    if limit > Sub_BufLen(buf) then limit = Sub_BufLen(buf)
+    ' Formato Nero: fullbox version/flags (4) + reservado (4) + count (1).
+    list = Sub_Mp4ChplTry(buf, start + 8, limit)
+    if list = invalid then list = Sub_Mp4ChplTry(buf, start + 4, limit)
+    if list = invalid then return []
+    return Sub_ChaptersNormalize(list)
+end function
+
+function Sub_Mp4ScanChpl(ctx as object, start as longinteger, endOff as longinteger, depth as integer) as object
+    out = []
+    if depth > 3 then return out
+    kids = Sub_Mp4Children(ctx, start, endOff, 64)
+    for each c in kids
+        if c.type = "chpl"
+            cnt = ToInt(c.size, 0) - 8
+            if cnt > 65536 then cnt = 65536
+            if cnt > 0
+                buf = Sub_CtxGet(ctx, c.dataOff, cnt)
+                if buf <> invalid then out = Sub_Mp4ChplChapters(buf, 0, buf.Count())
+            end if
+        else if c.type = "udta"
+            out = Sub_Mp4ScanChpl(ctx, c.dataOff, c.endOff, depth + 1)
+        else if c.type = "meta"
+            out = Sub_Mp4ScanChpl(ctx, c.dataOff + 4, c.endOff, depth + 1)
+        end if
+        if out.Count() > 0 then exit for
+    end for
+    return out
+end function
+
+' Modo ligero: solo cabecera/Tracks/Chapters (MKV) o moov/chpl (MP4), sin clusters ni mdat.
+function Sub_ParseMkvChaptersOnly(src as object, ctx as object) as object
+    out = { ok: false, kind: "mkv", reason: "", cues: [], tracks: [], chapters: [], chaptersReason: "no_chapters", info: {}, stats: {} }
+    head = Sub_CtxGet(ctx, 0&, 16)
+    if head = invalid then
+        out.reason = "range_read_failed"
+        return out
+    end if
+    ebml = Sub_EbmlHeader(head, 0, head.Count())
+    if not ebml.ok or ebml.id <> &h1A45DFA3 then
+        out.reason = "invalid_ebml"
+        return out
+    end if
+    segOff = ebml.dataOff + ebml.size
+    segHead = Sub_CtxGet(ctx, segOff, 16)
+    if segHead = invalid then
+        out.reason = "invalid_segment"
+        return out
+    end if
+    seg = Sub_EbmlHeader(segHead, 0, segHead.Count())
+    if not seg.ok or seg.id <> &h18538067 then
+        out.reason = "invalid_segment"
+        return out
+    end if
+    segData = segOff + seg.dataOff
+    segEnd = src.size
+    if not seg.unknown
+        cand = segData + seg.size
+        if cand < segEnd then segEnd = cand
+    end if
+    prefLangs = src.prefLangs
+    if type(prefLangs) <> "roArray" then prefLangs = []
+    seek = {}
+    chapters = []
+    firstEnd = src.win
+    if firstEnd > segEnd then firstEnd = segEnd
+    p0 = segData
+    guard = 0
+    while p0 + 4 <= firstEnd and guard < 64
+        guard = guard + 1
+        hdr = Sub_CtxGet(ctx, p0, 16)
+        if hdr = invalid then exit while
+        el = Sub_EbmlHeader(hdr, 0, hdr.Count())
+        if not el.ok or el.unknown then exit while
+        absData = p0 + el.headerLen
+        elEnd = absData + el.size
+        if elEnd > segEnd then elEnd = segEnd
+        if el.id = &h114D9B74
+            cnt = ToInt(el.size, 0)
+            if cnt > 131072 then cnt = 131072
+            content = Sub_CtxGet(ctx, absData, cnt)
+            if content <> invalid then Sub_MkvSeekHead(content, 0, content.Count(), seek)
+        else if el.id = &h1043A770
+            cnt = ToInt(el.size, 0)
+            if cnt > 131072 then cnt = 131072
+            content = Sub_CtxGet(ctx, absData, cnt)
+            if content <> invalid then chapters = Sub_MkvChapters(content, 0, content.Count(), prefLangs)
+        end if
+        if elEnd <= p0 then exit while
+        p0 = elEnd
+        if p0 >= firstEnd then exit while
+    end while
+    if chapters.Count() = 0
+        chKey = (&h1043A770).ToStr()
+        if seek.DoesExist(chKey)
+            abs = segData + seek[chKey]
+            hdr = Sub_CtxGet(ctx, abs, 16)
+            if hdr <> invalid
+                el = Sub_EbmlHeader(hdr, 0, hdr.Count())
+                if el.ok and el.id = &h1043A770 and not el.unknown
+                    cnt = ToInt(el.size, 0)
+                    if cnt > 131072 then cnt = 131072
+                    content = Sub_CtxGet(ctx, abs + el.headerLen, cnt)
+                    if content <> invalid then chapters = Sub_MkvChapters(content, 0, content.Count(), prefLangs)
+                end if
+            end if
+        end if
+    end if
+    out.ok = true
+    out.chapters = chapters
+    if chapters.Count() > 0
+        out.chaptersReason = ""
+        out.info = { source: "chapters", count: chapters.Count() }
+    else
+        out.reason = "no_chapters"
+    end if
+    return out
+end function
+
+function Sub_ParseMp4ChaptersOnly(src as object, ctx as object) as object
+    out = { ok: false, kind: "mp4", reason: "", cues: [], tracks: [], chapters: [], chaptersReason: "no_chapters", info: {}, stats: {} }
+    p0 = 0&
+    moov = invalid
+    guard = 0
+    size = src.size
+    while p0 + 8 <= size and guard < 64
+        guard = guard + 1
+        hdrBuf = Sub_CtxGet(ctx, p0, 16)
+        if hdrBuf = invalid then
+            out.reason = "range_read_failed"
+            return out
+        end if
+        b = Sub_Mp4Box(hdrBuf, 0, hdrBuf.Count())
+        if not b.ok then
+            out.reason = "invalid_atom"
+            return out
+        end if
+        if b.type = "moof"
+            out.reason = "fragmented_mp4"
+            return out
+        end if
+        if b.type = "moov"
+            moov = { type: "moov", start: p0, dataOff: p0 + b.headerLen, size: b.size, endOff: p0 + b.size }
+            if moov.endOff > size then moov.endOff = size
+            exit while
+        end if
+        if b.size <= 0 then exit while
+        p0 = p0 + b.size
+    end while
+    if moov = invalid then
+        out.reason = "moov_not_found"
+        return out
+    end if
+    chapters = Sub_Mp4ScanChpl(ctx, moov.dataOff, moov.endOff, 0)
+    out.ok = true
+    out.chapters = chapters
+    if chapters.Count() > 0
+        out.chaptersReason = ""
+        out.info = { source: "chpl", count: chapters.Count() }
+    else
+        out.reason = "no_chapters"
+    end if
+    return out
+end function
+
+function Sub_ParseChapters(src as object) as object
+    out = { ok: false, kind: "", reason: "", chapters: [], info: {}, stats: {} }
+    if src = invalid or type(src) <> "roAssociativeArray" then
+        out.reason = "invalid_source"
+        return out
+    end if
+    if type(src.headers) <> "roAssociativeArray" then src.headers = {}
+    if src.win = invalid or ToInt(src.win, 0) <= 0 then src.win = 65536
+    if src.maxReq = invalid then src.maxReq = 2
+    if src.maxBytes = invalid then src.maxBytes = 196608&
+    if src.maxClusters = invalid then src.maxClusters = 0
+    if src.reqCount = invalid then src.reqCount = 0
+    if src.bytesUsed = invalid then src.bytesUsed = 0
+    if src.err = invalid then src.err = ""
+    if Bool_Of(src.mem, false)
+        if src.size = invalid or src.size <= 0 then src.size = Sub_BufLen(src.bytes)
+    end if
+    if src.size = invalid or src.size <= 0 then
+        out.reason = "invalid_size"
+        return out
+    end if
+    rj = Sub_UrlRejectReason(Str_Of(src.url))
+    if rj <> "" then
+        out.reason = rj
+        return out
+    end if
+    ctx = Sub_CtxNew(src)
+    head = Sub_CtxGet(ctx, 0&, 64)
+    if head = invalid then
+        out.reason = "range_read_failed"
+        if Str_Of(src.err) <> "" then out.reason = Str_Of(src.err)
+        out.stats = { requests: ToInt(src.reqCount, 0), bytes: ToInt(src.bytesUsed, 0) }
+        return out
+    end if
+    fmt = Sub_DetectFormatFromHead(head, Str_Of(src.url))
+    if fmt = "mkv"
+        out = Sub_ParseMkvChaptersOnly(src, ctx)
+    else if fmt = "mp4"
+        out = Sub_ParseMp4ChaptersOnly(src, ctx)
+    else
+        out.reason = fmt
+    end if
+    if out = invalid then out = { ok: false, kind: "", reason: "parse_error", chapters: [] }
+    if Str_Of(src.err) <> ""
+        er = Str_Of(src.err)
+        if er = "budget_requests" or er = "budget_bytes" or er = "cancelled"
+            out.ok = false
+            out.reason = er
+        end if
+    end if
+    if not Bool_Of(out.ok, false) and Str_Of(src.err) <> ""
+        er = Str_Of(src.err)
+        if er = "budget_requests" or er = "budget_bytes" or er = "cancelled" then out.reason = er
+    end if
+    out.stats = { requests: ToInt(src.reqCount, 0), bytes: ToInt(src.bytesUsed, 0) }
+    if type(out.chapters) <> "roArray" then out.chapters = []
+    if out.reason = invalid then out.reason = ""
+    return out
+end function
+
 function Sub_ParseMp4(src as object, ctx as object) as object
-    out = { ok: false, kind: "mp4", reason: "", cues: [], tracks: [], info: {}, stats: {} }
+    out = { ok: false, kind: "mp4", reason: "", cues: [], tracks: [], chapters: [], chaptersReason: "no_chapters", info: {}, stats: {} }
     p0 = 0&
     moov = invalid
     guard = 0
@@ -1488,6 +1943,24 @@ function Sub_ParseMp4(src as object, ctx as object) as object
         end if
     end for
     out.tracks = tracks
+    chapters = []
+    for each c in mk
+        if c.type = "chpl"
+            cnt = ToInt(c.size, 0) - 8
+            if cnt > 65536 then cnt = 65536
+            if cnt > 0
+                buf = Sub_CtxGet(ctx, c.dataOff, cnt)
+                if buf <> invalid then chapters = Sub_Mp4ChplChapters(buf, 0, buf.Count())
+            end if
+        else if c.type = "udta"
+            chapters = Sub_Mp4ScanChpl(ctx, c.dataOff, c.endOff, 1)
+        else if c.type = "meta"
+            chapters = Sub_Mp4ScanChpl(ctx, c.dataOff + 4, c.endOff, 1)
+        end if
+        if chapters.Count() > 0 then exit for
+    end for
+    out.chapters = chapters
+    if chapters.Count() > 0 then out.chaptersReason = "" else out.chaptersReason = "no_chapters"
     if chosen = invalid
         if subReason <> "" then out.reason = subReason else out.reason = "no_text_track"
         return out
