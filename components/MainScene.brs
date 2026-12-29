@@ -800,12 +800,41 @@ sub Memory_TrimHidden()
     end if
     if m.list <> invalid and not m.list.visible and m.list.hasField("config") then m.list.config = {}
     if m.searchRows <> invalid and m.page <> "search"
+        if m.searchTask <> invalid
+            try
+                m.searchTask.unobserveField("row")
+                m.searchTask.unobserveField("done")
+                m.searchTask.control = "STOP"
+            catch e
+            end try
+            m.searchTask = invalid
+        end if
         m.searchRows.content = invalid
+        m.searchRows.visible = false
         m.searchRoot = CreateObject("roSGNode", "ContentNode")
+        m.lastQuery = ""
     end if
-    if m.discoverRows <> invalid and m.page <> "discover" then m.discoverRows.content = invalid
+    if m.discoverRows <> invalid and m.page <> "discover"
+        if m.discTask <> invalid
+            try
+                m.discTask.unobserveField("result")
+                m.discTask.control = "STOP"
+            catch e
+            end try
+            m.discTask = invalid
+        end if
+        m.discoverRows.content = invalid
+        m.discoverRows.visible = false
+        if type(m.disc) = "roAssociativeArray"
+            m.disc.ready = false
+            m.disc.items = []
+            m.disc.skip = 0
+            m.disc.loading = false
+        end if
+    end if
     if m.libraryRows <> invalid and m.page <> "library" and m.page <> "folder" then m.libraryRows.content = invalid
-    covered = m.page <> "home" or not m.hero.visible or overlayOpen() or (m.details <> invalid and m.details.visible)
+    usesHero = (m.page = "home" or m.page = "folder")
+    covered = not usesHero or not m.hero.visible or overlayOpen() or (m.details <> invalid and m.details.visible)
     if covered and m.hero <> invalid
         try
             m.hero.callFunc("Hero_Release")
@@ -823,12 +852,14 @@ end sub
 
 sub Hero_RestoreIfNeeded()
     if not Bool_Of(m.heroNeedsReload, false) then return
-    if m.page <> "home" or m.hero = invalid or not m.hero.visible then return
+    if (m.page <> "home" and m.page <> "folder") or m.hero = invalid or not m.hero.visible then return
     if overlayOpen() then return
     if m.details <> invalid and m.details.visible then return
     m.heroNeedsReload = false
-    if m.homeRows <> invalid and m.homeRows.visible and m.homeRows.content <> invalid and m.homeRows.content.getChildCount() > 0
-        showHeroFor(getRowItem(m.homeRows, m.homeRows.rowItemFocused))
+    rows = invalid
+    if m.page = "home" then rows = m.homeRows else if m.page = "folder" then rows = m.libraryRows
+    if rows <> invalid and rows.visible and rows.content <> invalid and rows.content.getChildCount() > 0
+        showHeroFor(getRowItem(rows, rows.rowItemFocused))
     end if
 end sub
 
@@ -1967,7 +1998,6 @@ function heroData(item as object, meta as dynamic) as object
     if Left(item.metaId, 2) = "tt" and logo = "" then logo = Img_Logo(item.metaId)
     if meta <> invalid
         if Str_Of(meta.logo) <> "" then logo = meta.logo
-        if item.background = "" and Str_Of(meta.background) <> "" then background = meta.background
         if rating = "" then rating = Str_Of(meta.imdbRating)
         if description = "" or item.videoId <> "" then description = Str_OneLine(meta.description)
         if title = "" then title = Str_Of(meta.name)

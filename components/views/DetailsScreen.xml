@@ -11,6 +11,7 @@
         <field id="trailer" type="assocarray" onChange="onTrailer" />
         <field id="trailerPlaying" type="boolean" />
         <field id="extra" type="assocarray" onChange="onExtra" />
+        <function name="Details_Reset" />
         <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />

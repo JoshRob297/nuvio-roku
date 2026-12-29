@@ -1918,17 +1918,18 @@ end sub
 
 sub Player_ArtPurge()
     try
-        if m.loadBg <> invalid and m.loadScreen <> invalid and not m.loadScreen.visible then m.loadBg.uri = ""
-        if m.loadLogo <> invalid and not m.loadLogo.visible then m.loadLogo.uri = ""
-        if m.pauseBg <> invalid and m.pauseScreen <> invalid and not m.pauseScreen.visible then m.pauseBg.uri = ""
-        if m.pauseLogo <> invalid and not m.pauseLogo.visible then m.pauseLogo.uri = ""
-        if m.postBg <> invalid and m.postBox <> invalid and not m.postBox.visible then m.postBg.uri = ""
-        if m.postLogo <> invalid and not m.postLogo.visible then m.postLogo.uri = ""
-        if m.stillBg <> invalid and m.stillBox <> invalid and not m.stillBox.visible then m.stillBg.uri = ""
-        if m.stillLogo <> invalid and not m.stillLogo.visible then m.stillLogo.uri = ""
-        if m.logo <> invalid and not m.logo.visible then m.logo.uri = ""
-        if m.nextThumb <> invalid and m.nextCard <> invalid and not m.nextCard.visible then m.nextThumb.uri = ""
-        if m.srcPanel <> invalid and not m.srcPanel.visible
+        hidden = m.top = invalid or not m.top.visible
+        if m.loadBg <> invalid and (hidden or (m.loadScreen <> invalid and not m.loadScreen.visible)) then m.loadBg.uri = ""
+        if m.loadLogo <> invalid and (hidden or not m.loadLogo.visible) then m.loadLogo.uri = ""
+        if m.pauseBg <> invalid and (hidden or (m.pauseScreen <> invalid and not m.pauseScreen.visible)) then m.pauseBg.uri = ""
+        if m.pauseLogo <> invalid and (hidden or not m.pauseLogo.visible) then m.pauseLogo.uri = ""
+        if m.postBg <> invalid and (hidden or (m.postBox <> invalid and not m.postBox.visible)) then m.postBg.uri = ""
+        if m.postLogo <> invalid and (hidden or not m.postLogo.visible) then m.postLogo.uri = ""
+        if m.stillBg <> invalid and (hidden or (m.stillBox <> invalid and not m.stillBox.visible)) then m.stillBg.uri = ""
+        if m.stillLogo <> invalid and (hidden or not m.stillLogo.visible) then m.stillLogo.uri = ""
+        if m.logo <> invalid and (hidden or not m.logo.visible) then m.logo.uri = ""
+        if m.nextThumb <> invalid and (hidden or (m.nextCard <> invalid and not m.nextCard.visible)) then m.nextThumb.uri = ""
+        if m.srcPanel <> invalid and (hidden or not m.srcPanel.visible)
             try
                 m.srcPanel.unobserveField("result")
                 p = m.srcPanel.getParent()
@@ -1937,7 +1938,7 @@ sub Player_ArtPurge()
             end try
             m.srcPanel = invalid
         end if
-        if m.epPanel <> invalid and not m.epPanel.visible and m.epPanel.getChildCount() > 0
+        if m.epPanel <> invalid and (hidden or not m.epPanel.visible) and m.epPanel.getChildCount() > 0
             m.epPanel.removeChildrenIndex(m.epPanel.getChildCount(), 0)
         end if
         m.subGroupsCache = invalid
@@ -1998,7 +1999,10 @@ sub onUnmount()
             m.parentalTimer.control = "stop"
             m.parentalTimer.unobserveField("fire")
         end if
-        if m.seekGuard <> invalid then m.seekGuard.control = "stop"
+        if m.seekGuard <> invalid
+            m.seekGuard.control = "stop"
+            m.seekGuard.unobserveField("fire")
+        end if
         if m.loadLogo <> invalid then m.loadLogo.unobserveField("loadStatus")
         if m.logo <> invalid then m.logo.unobserveField("loadStatus")
         if m.pauseLogo <> invalid then m.pauseLogo.unobserveField("loadStatus")

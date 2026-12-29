@@ -90,6 +90,15 @@ sub Details_Reset()
     m.optActions = []
     m.epGroup = invalid
     m.castGroup = invalid
+    m.chips = invalid
+    m.zone = "buttons"
+    m.index = 0
+    m.seasonIndex = 0
+    m.epIndex = 0
+    m.castIndex = 0
+    m.tabIndex = 0
+    m.orgIndex = 0
+    if m.page <> invalid then m.page.translation = [0, 0]
     m.layoutInfo = { seasonsY: -1, episodesY: -1, castY: -1 }
     if m.top <> invalid
         m.top.data = invalid

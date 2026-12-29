@@ -19,7 +19,9 @@ sub init()
     m.video = invalid
     m.title.font.size = 64
     m.logo.observeField("loadStatus", "onLogoStatus")
-    artDims = Art_HeroDims(Art_ProfileOf(m.global), Art_UiName())
+    m.artUi = Art_UiName()
+    m.artProf = ""
+    artDims = Art_HeroDims(Art_ProfileOf(m.global), m.artUi)
     Art_ClampNode(m.backdrop, artDims.w, artDims.h)
     m.bgNext = m.top.createChild("Poster")
     m.bgNext.width = 1
@@ -169,8 +171,15 @@ end sub
 sub render()
     d = m.top.data
     if d = invalid then return
+    prof = Art_ProfileOf(m.global)
+    if prof <> m.artProf
+        artDims = Art_HeroDims(prof, m.artUi)
+        Art_ClampNode(m.backdrop, artDims.w, artDims.h)
+        Art_ClampNode(m.bgNext, artDims.w, artDims.h)
+        m.artProf = prof
+    end if
     m.title.text = textOf(d.title)
-    m.logoRemote = Img_Sized(textOf(d.logo), Art_ImageSize("logo", Art_ProfileOf(m.global)))
+    m.logoRemote = Img_Sized(textOf(d.logo), Art_ImageSize("logo", prof))
     logo = localOf(m.logoRemote)
     if d.logoPending = true then logo = ""
     if logo <> m.lastLogo
@@ -200,7 +209,6 @@ sub render()
     m.rating.text = rating
     m.metaLine.text = textOf(d.metaLine)
     m.description.text = textOf(d.description)
-    prof = Art_ProfileOf(m.global)
     m.bgRemote = Img_Sized(textOf(d.background), Art_ImageSize("background", prof))
     bg = localOf(m.bgRemote)
     if bg = m.backdrop.uri then
@@ -407,7 +415,10 @@ end sub
 
 sub onUnmount()
     Hero_VideoDrop()
-    if m.bgWait <> invalid then m.bgWait.control = "stop"
+    if m.bgWait <> invalid
+        m.bgWait.control = "stop"
+        m.bgWait.unobserveField("fire")
+    end if
     if m.bgNext <> invalid then m.bgNext.unobserveField("loadStatus")
     if m.logo <> invalid then m.logo.unobserveField("loadStatus")
     if type(m.cacheJobs) = "roArray"
