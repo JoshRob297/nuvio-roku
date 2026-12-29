@@ -1092,7 +1092,7 @@ end sub
 sub onPauseTimer()
     info = m.top.info
     if info <> invalid and not Bool_Of(info.pauseOverlay, true) then return
-    if m.video.state = "paused" and not m.panel.visible and not Bool_Of(m.subBarOn, false)
+    if m.video.state = "paused" and not m.panel.visible and not Bool_Of(m.subBarOn, false) and not Bool_Of(m.stillOn, false)
         m.controls.visible = false
         m.pauseScreen.visible = true
     end if
