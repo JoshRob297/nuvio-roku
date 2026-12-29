@@ -298,12 +298,28 @@ function checkPhase3BStatic() {
     return out;
   };
   const allFiles = [...scanFiles(path.join(root, "components")), ...scanFiles(path.join(root, "source"), "source")];
+  const taskOnlyFs = new Set(["Iptv.brs", "Vod.brs", "VodBuild.brs"]);
   for (const { full, relPath } of allFiles) {
     const text = fs.readFileSync(full, "utf8");
     const stripped = text.replace(/^\s*'.*$/gm, "");
     if (/\bstoreFiles\b/.test(stripped)) problems.push(`${relPath}: referencia storeFiles`);
     if (/\bstoreIndexReady\b/.test(stripped)) problems.push(`${relPath}: referencia storeIndexReady`);
     if (/\.global\.i18n\b/.test(stripped)) problems.push(`${relPath}: copia directa de m.global.i18n`);
+    if (/\bSt_UiFs\b/.test(stripped)) problems.push(`${relPath}: referencia St_UiFs (roFileSystem en Render Thread)`);
+    if (/CreateObject\s*\(\s*"roFileSystem"/i.test(stripped)) {
+      const base = path.basename(relPath);
+      const inTaskOrMain = relPath === "source/main.brs" || relPath.startsWith("components/tasks/") || taskOnlyFs.has(base);
+      if (!inTaskOrMain) {
+        if (relPath === "components/Store.brs") {
+          const matches = stripped.match(/CreateObject\s*\(\s*"roFileSystem"/gi) || [];
+          if (matches.length !== 1 || !/if\s+St_IsTask\(\)\s+then\s+m\.stFs\s*=\s*CreateObject\s*\(\s*"roFileSystem"\s*\)/i.test(stripped)) {
+            problems.push(`${relPath}: roFileSystem sin guarda St_IsTask()`);
+          }
+        } else {
+          problems.push(`${relPath}: CreateObject("roFileSystem") en script UI`);
+        }
+      }
+    }
   }
 
   const manifestPath = path.join(root, "assets", "i18n_partitions.json");

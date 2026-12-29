@@ -1551,32 +1551,13 @@ function St_FileIndexed(name as string) as string
     end try
 end function
 
-function St_UiFs() as dynamic
-    if St_IsTask() then return invalid
-    if m.stUiFsTried = true then return m.stUiFs
-    m.stUiFsTried = true
-    m.stUiFs = invalid
-    try
-        m.stUiFs = CreateObject("roFileSystem")
-    catch e
-    end try
-    return m.stUiFs
-end function
-
 function St_FileKnown(name as string, path as string) as boolean
-    if St_IsUi() and St_IndexReady() and St_FileIndexed(name) <> "" then return true
+    if St_IsUi() and St_IndexReady() then return St_FileIndexed(name) <> ""
     fs = St_Fs()
-    if fs = invalid then fs = St_UiFs()
-    if fs = invalid
-        if St_IsUi() and St_IndexReady() then return false
-        return true
-    end if
+    if fs = invalid then return true
     try
-        ok = fs.Exists(path)
-        if ok and St_IsUi() and St_IndexReady() then St_FileIndexSet(name, path)
-        return ok
+        return fs.Exists(path)
     catch e
-        if St_IsUi() and St_IndexReady() then return false
         return true
     end try
 end function
@@ -1615,27 +1596,21 @@ function St_ReadFile(name as string) as dynamic
             St_FileIndexSet(name, "")
         end if
     end if
-    if found = invalid
-        uiFs = invalid
-        if fs = invalid then uiFs = St_UiFs()
-        if fs <> invalid or uiFs <> invalid or not St_IndexReady()
-            for each path in St_FilePaths(name)
-                if found = invalid
-                    text = ""
-                    if fs = invalid
-                        canRead = path <> known
-                        if canRead and uiFs <> invalid then canRead = uiFs.Exists(path)
-                        if canRead then text = ReadAsciiFile(path)
-                    else if fs.Exists(path)
-                        text = ReadAsciiFile(path)
-                    end if
-                    if text <> ""
-                        found = St_SafeJson(text)
-                        if found <> invalid then St_FileIndexSet(name, path)
-                    end if
+    if found = invalid and (fs <> invalid or not St_IndexReady())
+        for each path in St_FilePaths(name)
+            if found = invalid
+                text = ""
+                if fs = invalid
+                    if path <> known then text = ReadAsciiFile(path)
+                else if fs.Exists(path)
+                    text = ReadAsciiFile(path)
                 end if
-            end for
-        end if
+                if text <> ""
+                    found = St_SafeJson(text)
+                    if found <> invalid then St_FileIndexSet(name, path)
+                end if
+            end if
+        end for
     end if
     if ver >= 0 then m.stCache[name] = { ver: ver, val: found }
     return found

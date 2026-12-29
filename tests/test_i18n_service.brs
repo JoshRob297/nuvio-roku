@@ -43,10 +43,10 @@ sub main()
     check("index seed agrega escaneo", St_FileIndexed("reg_d"), "cachefs:/reg_d.json")
     check("index seed sin ready conserva estado", St_IndexReady(), true)
     m.global = {}
+    m.stFsTried = false
+    check("St_Fs no crea roFileSystem en UI", St_Fs(), invalid)
     check("file known por indice listo", St_FileKnown("reg_c", "cachefs:/reg_c.json"), true)
-    m.stUiFsTried = true
-    m.stUiFs = invalid
-    check("file known ausente sin uiFs devuelve false", St_FileKnown("reg_no_existe", "cachefs:/reg_no_existe.json"), false)
+    check("file known ausente en UI devuelve false", St_FileKnown("reg_no_existe", "cachefs:/reg_no_existe.json"), false)
     m.global = invalid
 
     finish()

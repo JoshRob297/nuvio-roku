@@ -54,7 +54,17 @@ Comando: `NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run 
 ---
 
 ## 3. Checklist de humo final en TV fisica (`JVC SI32RF`)
-1. Arranque y telnet `:8085`: 0 errores `ReadAsciiFile` / `ParseJSON`, `shell ready` con foco en `ProfilePicker`, memoria inicial `start ... profile=low`.
+1. Arranque y telnet `:8085`: 0 errores `ReadAsciiFile` / `ParseJSON` / `roFilesystem`, `shell ready` con foco en `ProfilePicker`, memoria inicial `start ... profile=low`.
 2. Idioma: probar interfaz en `es` y cambio a `en` (reiniciando canal) verificando textos traducidos en `NavRail`, `DetailsScreen`, `PlayerScreen`, `StreamsScreen`, `SettingsScreen` y tareas (`CatalogTask`/`ServerTask`).
 3. Navegacion, overlays y reproduccion: Home -> Detalles -> Fuentes (compatibles arriba + badge `"No compatible"` en 4K/HEVC) -> Player (H.264 + failover HEVC sin crash) -> Back (`closePlayer` + `refreshContinueRow`).
 4. Persistencia/sync/IPTV: guardar progreso, cambiar de perfil, reiniciar canal, validar cuentas/servidores/cloud y fila IPTV Home si aplica.
+
+---
+
+## 4. Hotfix TV post-3B: `roFileSystem` en Render Thread (`Store.brs`)
+- **Evidencia en TV (`JVC SI32RF`, Roku OS 16.0.4, build `0a3042d5`):** `BRIGHTSCRIPT: ERROR: roFilesystem: creating MAIN|TASK-only component failed on RENDER thread: pkg:/components/Store.brs(1560)` al arrancar.
+- **Causa raiz:** `St_UiFs()` (introducida en `50e8c781`) llamaba `CreateObject("roFileSystem")` en el Render Thread; en Roku OS 16 `roFileSystem` es estrictamente `MAIN|TASK-only` y loguea error aunque este envuelto en `try/catch`.
+- **Correccion aplicada:**
+  - Eliminada `St_UiFs()` de `components/Store.brs`; `St_FileKnown()` usa directamente `St_FileIndexed(name) <> ""` cuando `St_IsUi() and St_IndexReady()`, y `St_ReadFile()` solo escanea `St_FilePaths()` cuando `fs <> invalid or not St_IndexReady()`.
+  - Auditados todos los `CreateObject("roFileSystem")` del repo: solo quedan en `source/main.brs` (Main Thread), `components/tasks/` (Task), scripts incluidos exclusivamente en Tasks (`Iptv.brs`, `Vod.brs`, `VodBuild.brs`) y `St_Fs()` en `Store.brs` protegido por `if St_IsTask()`.
+  - Agregada regla estatica en `tests/run.js` (`checkPhase3BStatic`) para bloquear `St_UiFs` y cualquier `CreateObject("roFileSystem")` sin guarda en scripts UI, mas check en `tests/test_i18n_service.brs` (`St_Fs()` devuelve `invalid` en UI).
