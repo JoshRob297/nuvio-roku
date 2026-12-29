@@ -3,7 +3,11 @@ sub init()
 end sub
 
 function Upd_Repo() as string
-    return "Esmequiinn/NuvioTVSmart-Roku"
+    return "JoshRob297/nuvio-roku"
+end function
+
+function Upd_ReleasesUrl() as string
+    return "https://api.github.com/repos/" + Upd_Repo() + "/releases?per_page=10"
 end function
 
 sub execute()
@@ -11,7 +15,7 @@ sub execute()
 end sub
 
 function Upd_Check() as object
-    res = Upd_Get("https://api.github.com/repos/" + Upd_Repo() + "/releases?per_page=10")
+    res = Upd_Get(Upd_ReleasesUrl())
     if res.code <> 200 then return {}
     list = ParseJson(res.body)
     picked = Upd_PickRelease(list, CreateObject("roAppInfo").GetVersion(), Str_Of(m.top.seen), Bool_Of(m.top.store, false))

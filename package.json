@@ -1,9 +1,9 @@
 {
   "name": "nuvio-roku",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "license": "GPL-3.0-only",
-  "description": "Nuvio TV for Roku - tooling de validacion local y CI",
+  "description": "Nuviro - fork no oficial de Nuvio TV para Roku (tooling de validacion local y CI)",
   "scripts": {
     "lint": "bsc --project bsconfig.json",
     "bsc": "bsc --project bsconfig.json",
