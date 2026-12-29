@@ -117,3 +117,30 @@ Comportamiento esperado tras sideloadear y conectar telnet `:8085`:
    - D-pad izquierda/derecha mueve el anillo de foco entre `Principal` y `Agregar`.
    - Al presionar `OK` en `Principal`, `ProfilePicker` se cierra/desmonta (`Profile_Unload()`), se carga Home (o `emptyState` con QR y URL `http://192.168.1.78:8888` si aun no hay addons), sin badge `IMDb` huerfano.
    - Izquierda/Back abre `NavRail`, arriba/abajo recorre `Inicio`/`Buscar`/`Biblioteca`/`Ajustes`, `OK` en `Ajustes` abre `SettingsScreen` y `*` (`Options`) abre `ActionSheet` y responde a seleccion/cierre.
+
+---
+
+## 6. Hotfix #2: Falso modal "Actualización disponible - Versión 2.2.2" (`UpdateTask.brs`)
+
+### 6.1 Evidencia observada
+Tras instalar `23ecfc18`, la TV mostro `ProfilePicker` y entro al Home en espanol (`"Aún no tienes addons"` + QR de configuracion en `http://192.168.1.78:8888`, captura `/tmp/opencode/roku_screen3.jpg`), pero inmediatamente aparecio el modal bloqueante `"Actualización disponible - Versión 2.2.2"`.
+
+Al consultar los releases publicados en upstream (`Esmequiinn/NuvioTVSmart-Roku`, lectura `gh api`):
+- Todos los releases historicos usan `name` como semver canonico (`"0.1.3"` .. `"0.2.1"`, `"0.2.2"`), coincidiendo con `manifest` (`0.2.2`) y `CHANGELOG.md`.
+- En el release `0.2.2`, `tag_name` tiene un typo (`"roku-v2.2.2"` en lugar de `"roku-v0.2.2"`), mientras `rel.name` es `"0.2.2"`.
+- En `components/tasks/UpdateTask.brs`, `Upd_Check()` parseaba `rel.tag_name` antes que `rel.name`, extrayendo `[2, 2, 2]` y comparandolo contra `roAppInfo.GetVersion()` (`"0.2.2"` -> `[0, 2, 2]`), por lo que `Upd_Newer([2,2,2], [0,2,2])` siempre daba `true` (y ademas fallaba al buscar `## [2.2.2]` en `CHANGELOG.es.md`, cayendo al cuerpo en ingles).
+
+### 6.2 Correccion aplicada
+- **`components/tasks/UpdateTask.brs`**:
+  - Se extrajo `Upd_SemverParts(text)` (regex `([0-9]+\.[0-9]+(?:\.[0-9]+)*)` via `Re_Get`) para obtener el semver real ignorando prefijos o numeros aislados como anos en titulos.
+  - Se agrego `Upd_ReleaseParts(rel)` que prioriza semver valido (`>= 2` segmentos) en `rel.name` frente a `rel.tag_name` (con fallback a `rel.tag_name` cuando `rel.name` no contiene semver, preservando compatibilidad con releases futuros como `0.2.3+` con o sin `name`).
+  - Se extrajo `Upd_PickRelease(list, localVer, seenTag, storeMode)` como funcion pura testeable usada directamente por `Upd_Check()`.
+- **`tests/test_update.brs`** y **`tests/run.js`**:
+  - Nueva suite unitaria con **18 verificaciones** en `brs-node --no-sg` cubriendo `roku-v2.2.2` (`name: "0.2.2"`) vs local `"0.2.2"` (NO avisa), `0.2.3` vs `"0.2.2"` (SI avisa con `"0.2.3"`), fallback cuando solo `tag_name` tiene semver (`roku-v0.2.4`), `draft: true` ignorado, `seenTag` respetado y `storeMode = true`.
+
+### 6.3 Verificacion CI y artefacto actualizado
+- `npm ci --ignore-scripts && npm run ci`: PASS (`bsc` 0 errores, `0` `BS1140`, `bslint` 0 errores, `0` colisiones XML, `0` `<Video>` XML, `0` `uiAct`, `0` `Flush()` fuera de `Store.brs`, **12 suites / 918 verificaciones**).
+- Nuevo paquete: `/home/sistver/orca/workspaces/nuvio-roku/nuvio-roku-neon-lead/dist/nuvio-roku.zip`
+- Tamano: **1,322,687 bytes (1.26 MiB)**, 380 archivos
+- SHA-256: `d346b71d726219a00e4dbc2d9e7c56d976ba7ba1ecc841dd52e96e4cec447cd7`
+- Al reinstalar en la TV, el modal `"Actualización disponible"` ya no debe aparecer para `0.2.2` y el usuario queda directo en Home/emptyState navegable.
