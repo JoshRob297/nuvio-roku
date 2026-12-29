@@ -1388,5 +1388,9 @@
  "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "W przypadku poziomych plakat\u00f3w u\u017cywa t\u0142a tytu\u0142u z logo zamiast poziomego plakatu. Je\u015bli brak logo, wy\u015bwietla tytu\u0142.",
  "Cap\u00edtulos": "Rozdzia\u0142y",
  "Cap\u00edtulo ": "Rozdzia\u0142 ",
- "Elige un cap\u00edtulo": "Wybierz rozdzia\u0142"
+ "Elige un cap\u00edtulo": "Wybierz rozdzia\u0142",
+ "Subt\u00edtulos integrados con ajuste (experimental)": "Wbudowane napisy z regulacj\u0105 synchronizacji (eksperymentalne)",
+ "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Pokazuje wbudowane napisy tekstowe w stylu aplikacji, aby mo\u017cna je by\u0142o regulowa\u0107 za pomoc\u0105 \u00b10,1 s, \u00b10,5 s i Synchronizuj lini\u0119. Je\u015bli \u015bcie\u017cka jest obrazkowa lub pliku nie mo\u017cna odczyta\u0107 fragmentami, u\u017cywa natywnego napisu Roku.",
+ "Integrado (ajustable)": "Wbudowane (regulowane)",
+ "Integrado (nativo)": "Wbudowane (natywne)"
 }

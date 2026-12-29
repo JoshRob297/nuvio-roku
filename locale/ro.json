@@ -1388,5 +1388,9 @@
  "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "La posterele orizontale folose\u0219te fundalul titlului cu logo \u00een locul posterului orizontal. Dac\u0103 nu exist\u0103 logo, afi\u0219eaz\u0103 titlul.",
  "Cap\u00edtulos": "Capitole",
  "Cap\u00edtulo ": "Capitolul ",
- "Elige un cap\u00edtulo": "Alege un capitol"
+ "Elige un cap\u00edtulo": "Alege un capitol",
+ "Subt\u00edtulos integrados con ajuste (experimental)": "Subtitrare \u00eencorporat\u0103 cu ajustare (experimental)",
+ "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Afi\u0219eaz\u0103 subtitr\u0103rile text \u00eencorporate \u00een stilul aplica\u021biei pentru a le ajusta cu \u00b10,1 s, \u00b10,5 s \u0219i Sincronizeaz\u0103 linia. Dac\u0103 pista este imagine sau fi\u0219ierul nu poate fi citit pe p\u0103r\u021bi, folose\u0219te subtitrarea nativ\u0103 Roku.",
+ "Integrado (ajustable)": "\u00cencorporat (ajustabil)",
+ "Integrado (nativo)": "\u00cencorporat (nativ)"
 }

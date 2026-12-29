@@ -1388,5 +1388,9 @@
  "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "Bei Querformat-Postern wird der Hintergrund des Titels mit seinem Logo statt des Querformat-Posters verwendet. Ohne Logo wird der Titel angezeigt.",
  "Cap\u00edtulos": "Kapitel",
  "Cap\u00edtulo ": "Kapitel ",
- "Elige un cap\u00edtulo": "Kapitel w\u00e4hlen"
+ "Elige un cap\u00edtulo": "Kapitel w\u00e4hlen",
+ "Subt\u00edtulos integrados con ajuste (experimental)": "Eingebettete Untertitel mit Anpassung (experimentell)",
+ "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Zeigt eingebettete Textuntertitel im App-Stil an, damit du sie mit \u00b10,1 s, \u00b10,5 s und Zeile synchronisieren anpassen kannst. Ist die Spur bildbasiert oder kann die Datei nicht in Teilen gelesen werden, wird der native Roku-Untertitel verwendet.",
+ "Integrado (ajustable)": "Eingebettet (anpassbar)",
+ "Integrado (nativo)": "Eingebettet (nativ)"
 }

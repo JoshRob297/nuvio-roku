@@ -105,6 +105,15 @@ sub Ex_Reset()
     m.parentalShown = false
     m.cues = []
     m.cueIndex = 0
+    Ex_StopEmbedded()
+    m.embMode = ""
+    m.embTrack = ""
+    m.embReason = ""
+    m.embCodec = ""
+    m.embForTrack = ""
+    m.embForStream = ""
+    m.embLoadStarted = invalid
+    m.ownRenderOn = true
     Ex_StopChapters()
     m.chapters = []
     m.apiSegments = []
@@ -172,6 +181,7 @@ sub Ex_OnInfo()
     end if
     m.subStyleLocal = localStyle
     m.autoSyncOn = Bool_Of(Ex_Info("autoSyncSubs", true), true)
+    m.ownRenderOn = Bool_Of(Ex_Info("embeddedOwnRender", true), true)
     m.isMovie = not Bool_Of(Ex_Info("isSeries", false), false)
     m.statsBox.visible = Bool_Of(Ex_Info("stats", false), false)
     m.exTimer.control = "start"
@@ -815,6 +825,7 @@ sub Ex_NativeCaptionStyle(style as object)
 end sub
 
 sub Ex_NativeCaptionApply()
+    if Str_Of(m.embMode) = "own" then return
     if m.video <> invalid and Str_Of(m.nativeTrack) <> ""
         if m.video.globalCaptionMode <> "On" then m.video.globalCaptionMode = "On"
         if Str_Of(m.video.subtitleTrack) <> Str_Of(m.nativeTrack) then m.video.subtitleTrack = m.nativeTrack
@@ -850,6 +861,162 @@ function Ex_DelayForTrack(delayMs as integer, currentKey as string, newKey as st
     if currentKey <> "" and currentKey <> newKey then return 0
     return delayMs
 end function
+
+function Ex_StreamInfo() as object
+    url = ""
+    headers = []
+    if m.video <> invalid and m.video.content <> invalid
+        url = Str_Of(m.video.content.url).Trim()
+        if type(m.video.content.HttpHeaders) = "roArray" then headers = m.video.content.HttpHeaders
+    end if
+    if url = ""
+        url = Str_Of(Ex_Info("streamUrl", "")).Trim()
+        hInfo = Ex_Info("streamHeaders", [])
+        if type(hInfo) = "roArray" then headers = hInfo
+    end if
+    return { url: url, headers: headers }
+end function
+
+function Ex_EmbeddedUrlReason(url as string) as string
+    low = LCase(Str_Of(url).Trim())
+    if low = "" then return "no_range"
+    if Left(low, 7) <> "http://" and Left(low, 8) <> "https://" then return "no_range"
+    q = Instr(1, low, "?")
+    if q > 0 then low = Left(low, q - 1)
+    if Right(low, 5) = ".m3u8" then return "hls_unsupported"
+    if Right(low, 4) = ".mpd" then return "dash_unsupported"
+    if Right(low, 4) = ".m4s" then return "dash_unsupported"
+    if Right(low, 3) = ".ts" then return "unsupported_stream"
+    if Instr(1, low, "://127.0.0.1") > 0 or Instr(1, low, "://localhost") > 0 then return "unsupported_stream"
+    return ""
+end function
+
+function Ex_EmbeddedKindFromText(text as string) as string
+    low = LCase(Str_Of(text))
+    for each mk in ["pgs", "hdmv", "vobsub", "vob sub", "dvb", "bitmap", "subpicture", "imagen", "image"]
+        if Instr(1, low, mk) > 0 then return "bitmap"
+    end for
+    for each mk in ["utf8", "utf-8", "utf 8", "subrip", "webvtt", "tx3g", "wvtt", "timed text", "subtitle text", "texto"]
+        if Instr(1, low, mk) > 0 then return "text"
+    end for
+    for each mk in ["srt", "vtt", "ass", "ssa", "text"]
+        if Instr(1, low, "(" + mk + ")") > 0 or Instr(1, low, "[" + mk + "]") > 0 or Instr(1, " " + low + " ", " " + mk + " ") > 0
+            return "text"
+        end if
+    end for
+    return "unknown"
+end function
+
+function Ex_EmbeddedMeta(track as string) as object
+    out = { found: false, kind: "unknown", lang: "", index: -1, number: 0, track: track, label: "" }
+    all = invalid
+    if m.video <> invalid then all = m.video.availableSubtitleTracks
+    if type(all) <> "roArray" then return out
+    extraKeys = {}
+    extra = m.top.extraSubs
+    if type(extra) = "roArray"
+        for each e in extra
+            if type(e) = "roAssociativeArray" and Str_Of(e.url) <> "" then extraKeys[Sub_UrlKey(Str_Of(e.url))] = true
+        end for
+    end if
+    idx = 0
+    for each t in all
+        if type(t) <> "roAssociativeArray" then continue for
+        tn = Str_Of(t.TrackName).Trim()
+        if tn = "" then continue for
+        if extraKeys.DoesExist(Sub_UrlKey(tn)) then continue for
+        if tn = track
+            out.found = true
+            out.index = idx
+            out.lang = Str_Of(t.Language).Trim()
+            if out.lang = "" then out.lang = Str_Of(t.language).Trim()
+            out.label = Str_Of(t.Description).Trim()
+            if out.label = "" then out.label = Str_Of(t.Name).Trim()
+            txt = [Str_Of(t.Description), Str_Of(t.Name), tn, Str_Of(t.Language), Str_Of(t.Track), Str_Of(t.Format), Str_Of(t.Codec)].Join(" ")
+            out.kind = Ex_EmbeddedKindFromText(txt)
+            n = ToInt(Str_Of(t.Track).Trim(), 0)
+            if n > 0 then out.number = n
+            return out
+        end if
+        idx = idx + 1
+    end for
+    return out
+end function
+
+function Ex_EmbeddedPolicy(meta as object, ownOn as boolean, url as string) as object
+    if not ownOn then return { mode: "native", reason: "disabled" }
+    if meta = invalid or not Bool_Of(meta.found, false) then return { mode: "native", reason: "unknown_track" }
+    if Str_Of(meta.kind) = "bitmap" then return { mode: "native", reason: "bitmap_meta" }
+    r = Ex_EmbeddedUrlReason(url)
+    if r <> "" then return { mode: "native", reason: r }
+    if Str_Of(meta.kind) = "text" then return { mode: "extract", reason: "text_meta" }
+    ' Roku no siempre expone codec: la Task valida Tracks antes de leer cues y rechaza bitmap.
+    return { mode: "extract", reason: "probe_meta" }
+end function
+
+sub Ex_StopEmbedded()
+    if m.embTask <> invalid
+        try
+            m.embTask.unobserveField("result")
+        catch e
+        end try
+        try
+            m.embTask.cancel = true
+            m.embTask.control = "STOP"
+        catch e
+        end try
+        m.embTask = invalid
+    end if
+    m.embForTrack = ""
+    m.embForStream = ""
+    m.embLoadStarted = invalid
+end sub
+
+sub Ex_LeaveEmbeddedOwn(restoreNative as boolean)
+    if Str_Of(m.embMode) <> "own" then return
+    track = Str_Of(m.embTrack)
+    Ex_StopEmbedded()
+    m.cues = []
+    m.cueIndex = 0
+    m.subUrl = ""
+    m.subDirty = true
+    Ex_SubFineTick(false)
+    if m.subLayer <> invalid then m.subLayer.visible = false
+    if restoreNative and track <> "" and m.video <> invalid
+        m.embMode = "native"
+        m.nativeTrack = track
+        m.video.subtitleTrack = track
+        Ex_CaptionMode("On")
+        Ex_NativeCaptionApply()
+        Dbg_Log("emb sub restore native track=" + Sub_UrlKey(track))
+    else
+        m.embMode = ""
+        m.nativeTrack = ""
+    end if
+end sub
+
+sub Ex_SetEmbeddedOwnRender(on as boolean)
+    m.ownRenderOn = on
+    if not on
+        if Str_Of(m.embMode) = "own"
+            Ex_LeaveEmbeddedOwn(true)
+        else if Str_Of(m.embMode) = "loading"
+            track = Str_Of(m.embTrack)
+            Ex_StopEmbedded()
+            m.embMode = "native"
+            m.embReason = "disabled"
+            m.cues = []
+            m.subUrl = ""
+            if track <> "" and m.video <> invalid
+                m.nativeTrack = track
+                m.video.subtitleTrack = track
+                Ex_CaptionMode("On")
+                Ex_NativeCaptionApply()
+            end if
+        end if
+    end if
+    if Bool_Of(m.subBarOn, false) then Ex_SubSyncPaint()
+end sub
 
 sub Ex_SubFineTick(on as boolean)
     if m.video = invalid then return
@@ -897,8 +1064,14 @@ function Ex_FormatDelay(delayMs as integer, short = false as boolean) as string
 end function
 
 function Ex_DelayBadge() as string
-    if Ex_SubActive() <> "" then return Ex_FormatDelay(ToInt(m.subDelayMs, 0), true)
-    if m.video <> invalid and m.video.globalCaptionMode = "On" then return L("Integrado")
+    if Ex_SubActive() <> ""
+        if Str_Of(m.embMode) = "own" then return L("Integrado (ajustable)") + "  ·  " + Ex_FormatDelay(ToInt(m.subDelayMs, 0), true)
+        return Ex_FormatDelay(ToInt(m.subDelayMs, 0), true)
+    end if
+    if m.video <> invalid and m.video.globalCaptionMode = "On"
+        if Str_Of(m.embTrack) <> "" then return L("Integrado (nativo)")
+        return L("Integrado")
+    end if
     return ""
 end function
 
@@ -974,7 +1147,9 @@ sub Ex_SubSyncOpen()
     m.subSyncDefs = []
     customOn = Ex_SubActive() <> ""
     if customOn
-        m.subSyncNote.text = L("Positivo = subtítulos después  ·  Negativo = antes")
+        note = L("Positivo = subtítulos después  ·  Negativo = antes")
+        if Str_Of(m.embMode) = "own" then note = L("Integrado (ajustable)") + "  ·  " + note
+        m.subSyncNote.text = note
         defs = [
             { id: "-500", label: "-0.5 s" }
             { id: "-100", label: "-0.1 s" }
@@ -987,7 +1162,9 @@ sub Ex_SubSyncOpen()
         if m.subSyncIdx < 0 or m.subSyncIdx >= defs.Count() then m.subSyncIdx = 2
     else
         if m.video <> invalid and m.video.globalCaptionMode = "On"
-            m.subSyncNote.text = L("Integrado") + "  ·  " + L("Solo disponible para subtítulos externos (SRT/VTT) en Roku.")
+            label = L("Integrado")
+            if Str_Of(m.embTrack) <> "" then label = L("Integrado (nativo)")
+            m.subSyncNote.text = label + "  ·  " + L("Solo disponible para subtítulos externos (SRT/VTT) en Roku.")
         else
             m.subSyncNote.text = L("Carga un subtítulo externo (SRT/VTT) primero.")
         end if
@@ -1411,13 +1588,19 @@ end function
 
 sub Ex_SubSelect(track as string)
     if track = ""
+        Ex_StopEmbedded()
         Ex_SubOff()
         Ex_CaptionMode("Off")
         Dbg_Log("sub select source=off")
         return
     end if
     if Ex_UseCustom(track)
+        Ex_StopEmbedded()
         Ex_CaptionMode("Off")
+        m.embMode = ""
+        m.embTrack = ""
+        m.embReason = ""
+        m.embCodec = ""
         m.nativeTrack = ""
         if m.subUrl = track and (m.cues.Count() > 0 or m.subTask <> invalid) then return
         Ex_StopAutoSync()
@@ -1460,14 +1643,94 @@ sub Ex_SubSelect(track as string)
         m.subTask = task
         return
     end if
-    Ex_SubOff()
-    Ex_CaptionMode("On")
-    m.video.subtitleTrack = track
-    m.nativeTrack = track
-    Ex_NativeCaptionApply()
+    if Left(LCase(track.Trim()), 4) = "http"
+        Ex_StopEmbedded()
+        Ex_SubOff()
+        Ex_CaptionMode("On")
+        if m.video <> invalid then m.video.subtitleTrack = track
+        m.nativeTrack = track
+        Ex_NativeCaptionApply()
+        startedTxt = "no"
+        if Bool_Of(m.started, false) then startedTxt = "si"
+        Dbg_Log("sub select source=embedded started=" + startedTxt + " posMs=" + Int(settledPosition() * 1000.0).ToStr() + " sync=no")
+        return
+    end if
+    ' Pista integrada (Roku): evaluar render propio con ajuste o nativo.
+    Ex_StopEmbedded()
+    Ex_StopAutoSync()
+    meta = Ex_EmbeddedMeta(track)
+    sinfo = Ex_StreamInfo()
+    ownOn = Bool_Of(m.ownRenderOn, true)
+    if Bool_Of(m.top.pipe, false) or Bool_Of(m.top.tsSource, false)
+        pol = { mode: "native", reason: "unsupported_stream" }
+    else
+        pol = Ex_EmbeddedPolicy(meta, ownOn, sinfo.url)
+    end if
     startedTxt = "no"
     if Bool_Of(m.started, false) then startedTxt = "si"
-    Dbg_Log("sub select source=embedded started=" + startedTxt + " posMs=" + Int(settledPosition() * 1000.0).ToStr() + " sync=no")
+    posMs = Int(settledPosition() * 1000.0)
+    if Str_Of(pol.mode) <> "extract"
+        Ex_SubOff()
+        if m.video <> invalid then m.video.subtitleTrack = track
+        m.nativeTrack = track
+        m.embTrack = track
+        m.embMode = "native"
+        m.embReason = Str_Of(pol.reason)
+        Ex_CaptionMode("On")
+        Ex_NativeCaptionApply()
+        Dbg_Log("sub select source=embedded started=" + startedTxt + " posMs=" + posMs.ToStr() + " native=1 reason=" + Str_Of(pol.reason))
+        Dbg_Log("emb sub fallback reason=" + Str_Of(pol.reason))
+        return
+    end if
+    Ex_SubOff()
+    m.subPendingSource = "embedded"
+    m.embTrack = track
+    m.embMode = "loading"
+    m.embReason = ""
+    m.embCodec = ""
+    m.cues = []
+    m.cueIndex = 0
+    m.subUrl = ""
+    key = Sub_UrlKey(track)
+    curKey = Str_Of(m.subDelayKey)
+    oldDelay = ToInt(m.subDelayMs, 0)
+    newDelay = Ex_DelayForTrack(oldDelay, curKey, key)
+    if curKey <> key
+        m.subDelayKey = key
+        m.subDelayMs = newDelay
+        if newDelay <> oldDelay or oldDelay <> 0
+            m.top.event = { type: "subDelay", videoId: Str_Of(Ex_Info("videoId", "")), delayMs: newDelay, subKey: key }
+            if newDelay <> oldDelay
+                Dbg_Log("sub delay reset key-change ms=" + newDelay.ToStr())
+            else
+                Dbg_Log("sub delay bind key ms=" + newDelay.ToStr())
+            end if
+        end if
+    end if
+    ' Mientras se extraen cues se muestra el subtitulo nativo de Roku.
+    if m.video <> invalid then m.video.subtitleTrack = track
+    m.nativeTrack = track
+    Ex_CaptionMode("On")
+    Ex_NativeCaptionApply()
+    m.subDirty = true
+    if m.subLayer <> invalid then m.subLayer.visible = false
+    lang = Str_Of(meta.lang)
+    if lang = "" then lang = Str_Of(Ex_Info("uiLang", "")).Trim()
+    m.embLoadStarted = CreateObject("roTimespan")
+    task = CreateObject("roSGNode", "AutoSyncTask")
+    task.mode = "embedded"
+    task.streamUrl = Str_Of(sinfo.url)
+    task.streamHeaders = sinfo.headers
+    task.prefLang = lang
+    task.trackNumber = ToInt(meta.number, 0)
+    task.trackIndex = ToInt(meta.index, -1)
+    task.observeField("result", "Ex_OnEmbedded")
+    m.embTask = task
+    m.embForTrack = track
+    m.embForStream = Str_Of(sinfo.url)
+    task.control = "RUN"
+    Dbg_Log("sub select source=embedded started=" + startedTxt + " posMs=" + posMs.ToStr() + " sync=own-pending")
+    Dbg_Log("emb sub start track=" + key + " kind=" + Str_Of(meta.kind) + " idx=" + ToInt(meta.index, -1).ToStr() + " lang=" + lang)
 end sub
 
 sub Ex_CaptionMode(mode as string)
@@ -1488,6 +1751,7 @@ end sub
 
 sub Ex_SubOff()
     Ex_StopAutoSync()
+    Ex_StopEmbedded()
     m.nativeTrack = ""
     m.subUrl = ""
     m.cues = []
@@ -1496,9 +1760,76 @@ sub Ex_SubOff()
     m.syncOffsetMs = 0
     m.syncScale = 1.0
     m.syncForUrl = ""
+    m.embMode = ""
+    m.embTrack = ""
+    m.embReason = ""
+    m.embCodec = ""
     m.subDirty = true
     Ex_SubFineTick(false)
     if m.subLayer <> invalid then m.subLayer.visible = false
+end sub
+
+sub Ex_OnEmbedded(event as object)
+    task = event.getRoSGNode()
+    if m.embTask = invalid or not task.isSameNode(m.embTask) then return
+    try
+        task.unobserveField("result")
+    catch e
+    end try
+    m.embTask = invalid
+    loadMs = -1
+    if m.embLoadStarted <> invalid then loadMs = Int(m.embLoadStarted.TotalMilliseconds())
+    m.embLoadStarted = invalid
+    if Str_Of(m.embForTrack) = "" or Str_Of(m.embForTrack) <> Str_Of(m.embTrack) or Str_Of(m.embMode) <> "loading"
+        m.embForTrack = ""
+        m.embForStream = ""
+        return
+    end if
+    sinfo = Ex_StreamInfo()
+    if Str_Of(m.embForStream) <> "" and Str_Of(sinfo.url) <> "" and Str_Of(m.embForStream) <> Str_Of(sinfo.url)
+        m.embForTrack = ""
+        m.embForStream = ""
+        return
+    end if
+    m.embForTrack = ""
+    m.embForStream = ""
+    r = task.result
+    track = Str_Of(m.embTrack)
+    if type(r) = "roAssociativeArray" and Bool_Of(r.ok, false) and type(r.cues) = "roArray" and r.cues.Count() > 0
+        m.cues = r.cues
+        m.cueIndex = 0
+        m.subUrl = track
+        m.subPendingSource = "embedded"
+        m.embMode = "own"
+        m.embReason = ""
+        m.embCodec = ""
+        if type(r.info) = "roAssociativeArray" then m.embCodec = Str_Of(r.info.codec)
+        m.nativeTrack = track
+        Ex_CaptionMode("Off")
+        if m.video <> invalid then m.video.subtitleTrack = "none"
+        Ex_SubFineTick(true)
+        m.subDirty = true
+        Dbg_Log("emb sub loaded track=" + Sub_UrlKey(track) + " cues=" + r.cues.Count().ToStr() + " ms=" + loadMs.ToStr() + " codec=" + m.embCodec + " source=" + Str_Of(r.source))
+        Dbg_Log("emb sub apply track=" + Sub_UrlKey(track) + " cues=" + r.cues.Count().ToStr() + " delayMs=" + ToInt(m.subDelayMs, 0).ToStr() + " posMs=" + Int(settledPosition() * 1000.0).ToStr())
+        if m.video <> invalid then Ex_Subs(settledPosition())
+    else
+        reason = "empty"
+        if type(r) = "roAssociativeArray" and Str_Of(r.reason) <> "" then reason = Str_Of(r.reason)
+        m.embMode = "native"
+        m.embReason = reason
+        m.cues = []
+        m.cueIndex = 0
+        m.subUrl = ""
+        m.subDirty = true
+        Ex_SubFineTick(false)
+        if m.subLayer <> invalid then m.subLayer.visible = false
+        if m.video <> invalid then m.video.subtitleTrack = track
+        m.nativeTrack = track
+        Ex_CaptionMode("On")
+        Ex_NativeCaptionApply()
+        Dbg_Log("emb sub fallback track=" + Sub_UrlKey(track) + " reason=" + reason + " ms=" + loadMs.ToStr())
+    end if
+    if Bool_Of(m.subBarOn, false) then Ex_SubSyncPaint()
 end sub
 
 sub Ex_OnSubsLoaded(event as object)

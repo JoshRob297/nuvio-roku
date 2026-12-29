@@ -1402,6 +1402,7 @@ function St_PlayerDefaults() as object
         onlyPrefSubs: false
         customSubs: true
         autoSyncSubs: true
+        embeddedOwnRender: true
         subSize: "normal"
         subColor: "white"
         subBg: "none"

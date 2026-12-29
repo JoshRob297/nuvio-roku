@@ -1388,5 +1388,9 @@
  "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "Bij liggende posters wordt de achtergrond van de titel met logo gebruikt in plaats van de liggende poster. Zonder logo wordt de titel getoond.",
  "Cap\u00edtulos": "Hoofdstukken",
  "Cap\u00edtulo ": "Hoofdstuk ",
- "Elige un cap\u00edtulo": "Kies een hoofdstuk"
+ "Elige un cap\u00edtulo": "Kies een hoofdstuk",
+ "Subt\u00edtulos integrados con ajuste (experimental)": "Ingebouwde ondertitels met aanpassing (experimenteel)",
+ "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Toont ingebouwde tekstondertitels in de app-stijl zodat je ze kunt aanpassen met \u00b10,1 s, \u00b10,5 s en Regel synchroniseren. Als het spoor een afbeelding is of het bestand niet in delen kan worden gelezen, gebruikt het de native Roku-ondertitel.",
+ "Integrado (ajustable)": "Ingebouwd (aanpasbaar)",
+ "Integrado (nativo)": "Ingebouwd (native)"
 }

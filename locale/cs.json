@@ -1388,5 +1388,9 @@
  "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "U horizont\u00e1ln\u00edch plak\u00e1t\u016f pou\u017eije pozad\u00ed titulu s logem m\u00edsto horizont\u00e1ln\u00edho plak\u00e1tu. Pokud logo chyb\u00ed, zobraz\u00ed n\u00e1zev.",
  "Cap\u00edtulos": "Kapitoly",
  "Cap\u00edtulo ": "Kapitola ",
- "Elige un cap\u00edtulo": "Vyber kapitolu"
+ "Elige un cap\u00edtulo": "Vyber kapitolu",
+ "Subt\u00edtulos integrados con ajuste (experimental)": "Vestav\u011bn\u00e9 titulky s nastaven\u00edm synchronizace (experiment\u00e1ln\u00ed)",
+ "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Zobrazuje vestav\u011bn\u00e9 textov\u00e9 titulky ve stylu aplikace, abyste je mohli upravit pomoc\u00ed \u00b10,1 s, \u00b10,5 s a Synchronizovat \u0159\u00e1dek. Pokud je stopa obr\u00e1zkov\u00e1 nebo soubor nelze \u010d\u00edst po \u010d\u00e1stech, pou\u017eije nativn\u00ed titulek Roku.",
+ "Integrado (ajustable)": "Vestav\u011bn\u00e9 (nastaviteln\u00e9)",
+ "Integrado (nativo)": "Vestav\u011bn\u00e9 (nativn\u00ed)"
 }

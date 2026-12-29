@@ -1726,6 +1726,7 @@ sub onUnmount()
     try
         Ex_StopChapters()
         Ex_StopAutoSync()
+        Ex_StopEmbedded()
     catch e
     end try
     try

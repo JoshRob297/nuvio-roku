@@ -1388,5 +1388,9 @@
  "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "Sui poster orizzontali usa lo sfondo del titolo con il suo logo invece del poster orizzontale. Se manca il logo, mostra il titolo.",
  "Cap\u00edtulos": "Capitoli",
  "Cap\u00edtulo ": "Capitolo ",
- "Elige un cap\u00edtulo": "Scegli un capitolo"
+ "Elige un cap\u00edtulo": "Scegli un capitolo",
+ "Subt\u00edtulos integrados con ajuste (experimental)": "Sottotitoli integrati con regolazione (sperimentale)",
+ "Muestra los subt\u00edtulos integrados de texto en el estilo de la app para ajustarlos con \u00b10.1 s, \u00b10.5 s y Sincronizar l\u00ednea. Si la pista es imagen o el archivo no se puede leer por partes, usa el subt\u00edtulo nativo de Roku.": "Mostra i sottotitoli di testo integrati nello stile dell'app per regolarli con \u00b10,1 s, \u00b10,5 s e Sincronizza riga. Se la traccia \u00e8 un'immagine o il file non pu\u00f2 essere letto a parti, usa il sottotitolo nativo di Roku.",
+ "Integrado (ajustable)": "Integrato (regolabile)",
+ "Integrado (nativo)": "Integrato (nativo)"
 }
