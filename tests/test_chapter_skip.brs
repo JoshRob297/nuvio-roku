@@ -21,6 +21,7 @@ sub main()
     check("normalize string numerico", norm[2].startMs, 45000)
     check("normalize trim", norm[3].title, "Ending")
     check("normalize invalid", Ch_NormalizeChapters(invalid).Count(), 0)
+    check("normalize string no numerico rechazado", Ch_NormalizeChapters([{ startMs: "abc", title: "Bad" }]).Count(), 0)
 
     ' ---- classifyTitle ----
     check("clasifica OP", Ch_ClassifyTitle("OP"), "opening")
@@ -117,6 +118,13 @@ sub main()
     check("credits mayor a 900s rechazado", Ch_SkipIntervals(hugeCredits, 1200000, true).Count(), 0)
     check("menos de 2 capitulos sin intervalos", Ch_SkipIntervals([{ startMs: 0, title: "Opening" }], 300000, false).Count(), 0)
     check("duracion invalida sin intervalos", Ch_SkipIntervals(chapters, 0, false).Count(), 0)
+    overDur = [
+        { startMs: 0, title: "Opening" }
+        { startMs: 500000, title: "Bogus" }
+    ]
+    overSegs = Ch_SkipIntervals(overDur, 90000, false)
+    check("endMs acotado a duracion", overSegs.Count(), 1)
+    check("endMs acotado finish", overSegs[0].finish, 90)
 
     ' ---- Merge: capitulos ganan por categoria; API rellena huecos ----
     api = [

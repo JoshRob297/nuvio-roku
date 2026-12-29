@@ -18,7 +18,9 @@ function Ch_Num(v as dynamic) as dynamic
         txt = v.Trim()
         if txt = "" then return invalid
         f = txt.ToFloat()
-        if f.ToStr() <> "" or txt = "0" then return f
+        if f <> 0.0 then return f
+        c0 = Left(txt, 1)
+        if c0 = "0" or c0 = "." or Left(txt, 2) = "-0" or Left(txt, 2) = "+0" then return f
     end if
     return invalid
 end function
@@ -175,6 +177,7 @@ function Ch_SkipIntervals(chapters as dynamic, durationMs as dynamic, isMovie = 
         ch = normalized[i]
         endMs = duration
         if i + 1 < normalized.Count() then endMs = normalized[i + 1].startMs
+        if endMs > duration then endMs = duration
         typ = Ch_ClassifyTitle(ch.title)
         if typ = "opening" then hasExplicitOpening = true
         classified.Push({ startMs: ch.startMs, endMs: endMs, type: typ })

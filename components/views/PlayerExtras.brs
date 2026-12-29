@@ -111,6 +111,7 @@ sub Ex_Reset()
     m.chapterSegs = []
     m.chapterDurMs = -1
     m.chapterForUrl = ""
+    m.chapterAttemptedUrl = ""
     m.chapterTitleText = ""
     m.chaptersPanelIndex = -1
     if m.chapterLabel <> invalid then m.chapterLabel.text = ""
@@ -175,7 +176,6 @@ sub Ex_OnInfo()
     m.statsBox.visible = Bool_Of(Ex_Info("stats", false), false)
     m.exTimer.control = "start"
     Ex_StyleSubs()
-    Ex_StartChapters()
 end sub
 
 sub Ex_OnSegments_Run()
@@ -222,7 +222,10 @@ sub Ex_HideParental()
 end sub
 
 sub Ex_OnState(state as string)
-    if state = "playing" then Ex_ShowParental()
+    if state = "playing"
+        Ex_ShowParental()
+        Ex_StartChapters()
+    end if
     if state = "finished" and m.postShown then m.top.postActive = true
 end sub
 
@@ -252,7 +255,8 @@ sub Ex_Tick(at0 as float)
     dur = totalTime()
     if type(m.chapters) = "roArray" and m.chapters.Count() >= 2 and dur > 0
         durMs = Int(dur * 1000.0)
-        if durMs <> ToInt(m.chapterDurMs, -1) then Ex_ApplyChapters()
+        prevDur = ToInt(m.chapterDurMs, -1)
+        if prevDur <= 0 or Abs(durMs - prevDur) >= 1000 then Ex_ApplyChapters()
     end if
     Ex_Subs(at0)
     Ex_Skip(at0)
@@ -330,6 +334,7 @@ sub Ex_DoSkip(seg as object)
     target = seg.finish
     dur = totalTime()
     if dur > 0 and target > dur - 2 then target = dur - 2
+    if target < 0 then target = 0
     m.skipBtn.visible = false
     m.skipSeg = invalid
     if m.top.pipe
@@ -1154,12 +1159,6 @@ sub Ex_StopChapters()
 end sub
 
 sub Ex_StartChapters()
-    Ex_StopChapters()
-    m.chapters = []
-    m.chapterSegs = []
-    m.chapterDurMs = -1
-    m.chapterTitleText = ""
-    m.chaptersPanelIndex = -1
     streamUrl = ""
     headers = []
     if m.video <> invalid and m.video.content <> invalid
@@ -1172,11 +1171,24 @@ sub Ex_StartChapters()
         if type(hInfo) = "roArray" then headers = hInfo
     end if
     if streamUrl = "" then return
+    if Str_Of(m.chapterAttemptedUrl) = streamUrl then return
+    hadChapters = type(m.chapters) = "roArray" and m.chapters.Count() >= 2
+    Ex_StopChapters()
+    m.chapterAttemptedUrl = streamUrl
+    m.chapters = []
+    m.chapterSegs = []
+    m.chapterDurMs = -1
+    m.chapterTitleText = ""
+    m.chaptersPanelIndex = -1
+    if m.chapterLabel <> invalid then m.chapterLabel.text = ""
+    Ex_ApplyChapters()
+    if hadChapters and m.top.info <> invalid then Player_OnChaptersChanged()
     low = LCase(streamUrl)
-    if Left(low, 4) <> "http" then return
+    if Left(low, 7) <> "http://" and Left(low, 8) <> "https://" then return
     if Bool_Of(m.top.pipe, false) or Bool_Of(m.top.tsSource, false) then return
     if Instr(1, low, "127.0.0.1") > 0 or Instr(1, low, "localhost") > 0 then return
-    if Instr(1, low, ".m3u8") > 0 or Instr(1, low, ".mpd") > 0 then return
+    baseLow = Ch_UrlBase(low)
+    if Instr(1, low, ".m3u8") > 0 or Instr(1, low, ".mpd") > 0 or Right(baseLow, 3) = ".ts" or Right(baseLow, 4) = ".m4s" then return
     pref = Str_Of(Ex_Info("uiLang", "")).Trim()
     task = CreateObject("roSGNode", "AutoSyncTask")
     task.mode = "chapters"
@@ -1193,6 +1205,10 @@ end sub
 sub Ex_OnChapters(event as object)
     task = event.getRoSGNode()
     if m.chapterTask = invalid or not task.isSameNode(m.chapterTask) then return
+    try
+        task.unobserveField("result")
+    catch e
+    end try
     m.chapterTask = invalid
     if Str_Of(m.chapterForUrl) = "" or Str_Of(m.chapterForUrl) <> Str_Of(task.streamUrl) then
         m.chapterForUrl = ""
@@ -1205,10 +1221,10 @@ sub Ex_OnChapters(event as object)
     list = r.chapters
     if type(list) <> "roArray" then return
     norm = Ch_NormalizeChapters(list)
-    if norm.Count() = 0 then return
+    if norm.Count() < 2 then return
     m.chapters = norm
     Ex_ApplyChapters()
-    if norm.Count() >= 2 then Player_OnChaptersChanged()
+    Player_OnChaptersChanged()
 end sub
 
 sub Ex_ApplyChapters()
@@ -1239,6 +1255,7 @@ sub Ex_SeekToChapter(index as integer)
     if target < 0 then target = 0
     dur = totalTime()
     if dur > 0 and target > dur - 2 then target = dur - 2
+    if target < 0 then target = 0
     if m.top.pipe
         m.top.event = { type: "pipeSeek", position: Int(target) }
     else if m.video <> invalid
@@ -1253,7 +1270,7 @@ sub Ex_SyncChapterTitle(at0 as float)
     lbl = m.chapterLabel
     if lbl = invalid then return
     chs = m.chapters
-    if type(chs) <> "roArray" or chs.Count() = 0
+    if type(chs) <> "roArray" or chs.Count() < 2
         if Str_Of(m.chapterTitleText) <> ""
             m.chapterTitleText = ""
             lbl.text = ""
@@ -1317,6 +1334,7 @@ sub Ex_StartAutoSync(track as string, cues as object)
     task = CreateObject("roSGNode", "AutoSyncTask")
     task.streamUrl = streamUrl
     task.streamHeaders = headers
+    task.prefLang = Str_Of(Ex_Info("uiLang", "")).Trim()
     task.subUrl = subUrl
     task.subCues = cues
     task.toleranceMs = 300
@@ -1345,9 +1363,10 @@ sub Ex_OnAutoSync(event as object)
     end if
     if type(r.chapters) = "roArray" and r.chapters.Count() >= 2
         haveCh = m.chapters
-        if type(haveCh) <> "roArray" or haveCh.Count() = 0
+        if type(haveCh) <> "roArray" or haveCh.Count() < 2
             norm = Ch_NormalizeChapters(r.chapters)
             if norm.Count() >= 2
+                Ex_StopChapters()
                 m.chapters = norm
                 Ex_ApplyChapters()
                 Player_OnChaptersChanged()

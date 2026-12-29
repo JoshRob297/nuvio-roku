@@ -349,5 +349,17 @@ sub main()
     pmNo = Sub_ParseChapters(TCH_Src(mp4No, "https://cdn.example/nochap.mp4"))
     check("mp4 chapters-only sin chapters reason", pmNo.reason, "no_chapters")
 
+    ' ---- MKV Chapters: unknown-size ChapterAtom y tamano corrupto >2GiB ----
+    unkAtomBody = TCH_Cat([TCH_UintEl(&h91, 15000& * 1000000&), TCH_Display("UnkSize", "eng")])
+    unkAtom = TCH_Cat([TCH_EBMLId(&hB6), TCH_Bin(chr(&hFF)), unkAtomBody])
+    unkEd = TCH_El(&h45B9, unkAtom)
+    unkCh = Sub_MkvChapters(unkEd, 0, unkEd.Count(), [])
+    check("mkv unknown-size chapter atom count", unkCh.Count(), 1)
+    check("mkv unknown-size chapter atom title", unkCh[0].title, "UnkSize")
+    check("mkv unknown-size chapter atom start", unkCh[0].startMs, 15000)
+
+    badHuge = TCH_Cat([TCH_EBMLId(&h45B9), TCH_Bin(chr(&h01) + chr(&h00) + chr(&h00) + chr(&h00) + chr(&h80) + chr(&h00) + chr(&h00) + chr(&h01))])
+    check("mkv corrupt huge size no crash", Sub_MkvChapters(badHuge, 0, badHuge.Count(), []).Count(), 0)
+
     finish()
 end sub

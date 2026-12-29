@@ -139,3 +139,52 @@ Modificados:
 - **MKV sin SeekHead** con `Chapters` despues de clusters enormes: devuelve `no_chapters` limpio
   (no se escanea el archivo completo por presupuesto low).
 - No se toco TV fisica, no se instalo nada, sin push/PR.
+
+---
+
+## 6. Integracion en `JoshRob297/nuvio-roku-integration` (Lead review)
+
+- **Merge base Fase 6B**: `b3cc4bf8` (`Merge commit 'd3f212fe' into JoshRob297/nuvio-roku-integration`, sobre `0a74765b` con Fases 5C + 6A integradas; incluye reconciliacion `ea11afff` + commits `19840937`, `2acae340`, `2e232ba1`).
+- **Conflictos resueltos (12 archivos)**:
+  - `locale/*.json` (11 archivos): se conservaron todas las claves previas (5C + 6A = 1,387) mas las 3 claves nuevas de Fase 6B (`Capítulos`, `Capítulo `, `Elige un capítulo`) = **1,390 claves** consistentes con `en.json` en los 11 idiomas.
+  - `tests/run.js`: se conservaron las suites de 5C (`test_subtitle_container.brs`, `test_subtitle_autosync.brs`, `test_subtitle_sync.brs`), 6A (`test_phase6a.brs`) y 6B (`test_chapters.brs`, `test_chapter_skip.brs`).
+  - Auto-merges verificados sin regresiones en `assets/i18n_partitions.json`, `components/core/SubtitleContainer.brs`, `components/tasks/AutoSyncTask.brs/.xml`, `components/views/ActionSheet.brs`, `components/views/PlayerExtras.brs`, `components/views/PlayerScreen.brs/.xml`; `Store.brs` (`lastStream` archivo JSON de `0a74765b`), `NetDiagTask` y `PosterItem` (6A) y `autosync_cache` (5C) intactos.
+- **Correcciones de revision de integracion (`fix(integration)`)**:
+  1. **Ciclo de vida de `Ex_StartChapters` para Debrid, siguiente episodio, cambio de fuente y pipe/tsSource (`components/views/PlayerExtras.brs`)**: `Ex_StartChapters()` se invocaba desde `Ex_OnInfo()` antes de que `ProbeTask` resolviera Debrid y antes de que `launchAttempt()` actualizara `m.video.content`, `m.top.pipe` y `m.top.tsSource`. En Debrid (primer arranque) `m.video.content` era `invalid` y `streamUrl` vacio (nunca lanzaba capitulos); al cambiar de episodio/fuente con reproductor abierto `m.video.content.url` aun apuntaba al video anterior (cargaba capitulos viejos). Se movio el disparo a `Ex_OnState("playing")` con deduplicacion `m.chapterAttemptedUrl` (reseteada en `Ex_Reset()`) para evitar relanzar en pausa/reanudar pero si actualizar en Debrid/cambio de episodio/intento, con rechazo explicito de esquema no-HTTP(S), `.ts`/`.m4s` y limpieza de `unobserveField("result")` en `Ex_OnChapters`.
+  2. **Idioma preferido y deduplicacion con AutoSync (`components/views/PlayerExtras.brs`)**: `Ex_StartAutoSync()` ahora pasa `task.prefLang = Str_Of(Ex_Info("uiLang", "")).Trim()` para que los capitulos cacheados durante AutoSync respeten el idioma de la UI; `Ex_OnAutoSync()` detiene `m.chapterTask` si ya recibio >=2 capitulos; `Ex_OnChapters()` y `Ex_SyncChapterTitle()` exigen >=2 capitulos para no mostrar ruido de un capitulo unico; `Ex_Tick()` evita recalcular `Ex_ApplyChapters()` por jitter <1 s en `totalTime()`; `Ex_SeekToChapter()` acota `target >= 0`.
+  3. **Preservacion de foco por ID y limpieza al desmontar (`components/views/PlayerScreen.brs`)**: `Player_OnChaptersChanged()` preserva el boton enfocado por `id` (al insertar `chapters` en indice 3 los botones siguientes se desplazan +1); `onUnmount()` tambien invoca `Ex_StopAutoSync()` junto a `Ex_StopChapters()`.
+  4. **Seguridad 64-bit y tamano desconocido en parser MKV Chapters (`components/core/SubtitleContainer.brs`)**: `Sub_MkvChapterDisplay`, `Sub_MkvChapterAtom` y `Sub_MkvChapters` validan `el.size < 0& or el.dataOff + el.size > limit * 1&` en 64-bit, usan `ln = endPos - d` (soporta `unknown` size sin pasar `-1`) y aseguran avance monotono (`endPos <= p0`).
+  5. **Higiene defensiva en `ChapterSkip.brs`**: `Ch_Num()` rechaza strings no numericos (como `"abc"` cuyo `ToFloat()` devuelve `0.0`); `Ch_SkipIntervals()` acota `endMs` a `duration`.
+  6. **Pruebas de regresion (`tests/test_chapters.brs`, `tests/test_chapter_skip.brs`)**: +7 verificaciones (56 y 83 respectivamente) cubriendo `ChapterAtom` con tamano desconocido, tamano corrupto >2 GiB, `startMs` string no numerico y `endMs` acotado a duracion.
+
+### Validacion CI post-integracion
+
+Comando: `unset NUVIO_CONFIG_FILE; npm run ci` — **exit 0**
+
+- `bsc --project bsconfig.json`: **0 errores** (solo 27 warnings preexistentes BSLINT1005/1006 en archivos no tocados).
+- `npm run bs1140`: `BS1140 actuales: 0 (baseline/deuda inicial: 0)`, `Otros errores bsc: 0`, `Gate BS1140 OK (0 errores)`.
+- `npm run lint:style` (`bslint`): **0 errores**, **0 warnings nuevos**.
+- Estaticos:
+  - `locale`: 11 archivos, **1,390 claves** consistentes con `en.json`.
+  - `ids XML`: **54 componentes**, **445 usos**, **0 colisiones**.
+  - `grafo scripts`: **54 XML**, `UtilPure` sin dependencias, `UtilApp` con `I18n+UtilPure`, sin BS1140 ignorado.
+  - `fase 3A estatico`: 0 `<Video>` XML, 0 `uiAct`, 0 `Flush()` fuera de `Store.brs`.
+  - `fase 3B estatico`: `MainScene.xml` **16 scripts** (<=16), 0 `storeFiles`/`storeIndexReady`, i18n particionado.
+  - `empaquetado` CI (Config.brs repo 478 bytes): **1,391,878 bytes (1.33 MiB)**, 377 archivos (< 4 MiB), overlay `Config.brs` OK.
+- Suites `brs-node --no-sg`: **21 suites, 1,523 verificaciones**, **0 fallos**:
+  - `test_chapters.brs`: 56
+  - `test_chapter_skip.brs`: 83
+  - `test_phase6a.brs`: 96
+  - `test_subtitle_container.brs`: 97
+  - `test_subtitle_autosync.brs`: 52
+  - `test_subtitle_sync.brs`: 52
+  - resto de 15 suites previas sin regresiones.
+
+### Paquete local para TV (sin instalar)
+
+Comando: `NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local`
+
+- **Ruta**: `/home/sistver/orca/workspaces/nuvio-roku/nuvio-roku-neon-lead/dist/nuvio-roku.zip`
+- **Tamano**: **1,392,097 bytes (1.33 MiB)**, 377 archivos (overlay `Config.brs` activo, 778 bytes; `components/Config.brs` en git intacto, 478 bytes)
+- **SHA-256**: `ea8fdf23b9d408b0f5c4af581c7e3a657bcbade3eb8255c0f872b152a9be7efe`
+- Sin push, sin instalacion en TV. Pendiente ejecutar el checklist de 10 puntos de `docs/PHASE6B_CHAPTERS.md` en la TV fisica.

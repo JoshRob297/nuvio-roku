@@ -992,11 +992,14 @@ function Sub_MkvChapterDisplay(buf as dynamic, start as integer, count as intege
     while p0 < limit
         el = Sub_EbmlHeader(buf, p0, limit)
         if not el.ok then exit while
-        endPos = limit
-        if not el.unknown then endPos = ToInt(el.dataOff + el.size, 0)
-        if endPos > limit or endPos < ToInt(el.dataOff, 0) then exit while
         d = ToInt(el.dataOff, 0)
-        ln = ToInt(el.size, 0)
+        endPos = limit
+        if not el.unknown
+            if el.size < 0& or el.dataOff + el.size > limit * 1& then exit while
+            endPos = ToInt(el.dataOff + el.size, 0)
+        end if
+        if endPos < d or endPos <= p0 then exit while
+        ln = endPos - d
         if el.id = &h85 then disp.title = Sub_ReadStr(buf, d, ln)
         if el.id = &h437C then disp.lang = Sub_ReadStr(buf, d, ln)
         if el.id = &h437D then disp.ietf = Sub_ReadStr(buf, d, ln)
@@ -1016,11 +1019,14 @@ function Sub_MkvChapterAtom(buf as dynamic, start as integer, count as integer, 
     while p0 < limit
         el = Sub_EbmlHeader(buf, p0, limit)
         if not el.ok then exit while
-        endPos = limit
-        if not el.unknown then endPos = ToInt(el.dataOff + el.size, 0)
-        if endPos > limit or endPos < ToInt(el.dataOff, 0) then exit while
         d = ToInt(el.dataOff, 0)
-        ln = ToInt(el.size, 0)
+        endPos = limit
+        if not el.unknown
+            if el.size < 0& or el.dataOff + el.size > limit * 1& then exit while
+            endPos = ToInt(el.dataOff + el.size, 0)
+        end if
+        if endPos < d or endPos <= p0 then exit while
+        ln = endPos - d
         if el.id = &h91
             startNs = Sub_EbmlUint(buf, d, ln)
             hasStart = true
@@ -1045,19 +1051,27 @@ function Sub_MkvChapters(buf as dynamic, start as integer, count as integer, pre
     while p0 < limit and out.Count() = 0
         el = Sub_EbmlHeader(buf, p0, limit)
         if not el.ok then exit while
+        d = ToInt(el.dataOff, 0)
         endPos = limit
-        if not el.unknown then endPos = ToInt(el.dataOff + el.size, 0)
-        if endPos > limit or endPos < ToInt(el.dataOff, 0) then exit while
+        if not el.unknown
+            if el.size < 0& or el.dataOff + el.size > limit * 1& then exit while
+            endPos = ToInt(el.dataOff + el.size, 0)
+        end if
+        if endPos < d or endPos <= p0 then exit while
         if el.id = &h45B9
-            p2 = ToInt(el.dataOff, 0)
+            p2 = d
             while p2 < endPos
                 chEl = Sub_EbmlHeader(buf, p2, endPos)
                 if not chEl.ok then exit while
+                chD = ToInt(chEl.dataOff, 0)
                 chEnd = endPos
-                if not chEl.unknown then chEnd = ToInt(chEl.dataOff + chEl.size, 0)
-                if chEnd > endPos or chEnd < ToInt(chEl.dataOff, 0) then exit while
+                if not chEl.unknown
+                    if chEl.size < 0& or chEl.dataOff + chEl.size > endPos * 1& then exit while
+                    chEnd = ToInt(chEl.dataOff + chEl.size, 0)
+                end if
+                if chEnd < chD or chEnd <= p2 then exit while
                 if chEl.id = &hB6
-                    ch = Sub_MkvChapterAtom(buf, ToInt(chEl.dataOff, 0), ToInt(chEl.size, 0), prefLangs)
+                    ch = Sub_MkvChapterAtom(buf, chD, chEnd - chD, prefLangs)
                     if ch <> invalid then out.Push(ch)
                 end if
                 p2 = chEnd

@@ -1441,8 +1441,25 @@ end sub
 sub Player_OnChaptersChanged()
     if m.top.info = invalid then return
     idx = ToInt(m.index, 0)
+    focusedId = ""
+    if type(m.buttons) = "roArray" and idx >= 0 and idx < m.buttons.Count()
+        focusedId = Str_Of(m.buttons[idx].id)
+    end if
     buildButtons(Bool_Of(m.top.info.isSeries, false))
-    if idx >= 0 and idx < m.buttons.Count() then m.index = idx
+    restored = -1
+    if focusedId <> ""
+        for i = 0 to m.buttons.Count() - 1
+            if Str_Of(m.buttons[i].id) = focusedId
+                restored = i
+                exit for
+            end if
+        end for
+    end if
+    if restored >= 0
+        m.index = restored
+    else if idx >= 0 and idx < m.buttons.Count()
+        m.index = idx
+    end if
     paintButtons()
     if m.panel <> invalid and m.panel.visible and m.panelKind = "chapters"
         Player_RefreshChaptersPanel(settledPosition())
@@ -1708,6 +1725,7 @@ sub onUnmount()
     m.unmounted = true
     try
         Ex_StopChapters()
+        Ex_StopAutoSync()
     catch e
     end try
     try
