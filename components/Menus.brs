@@ -21,7 +21,7 @@ sub renderMenu(focus as dynamic)
         backdrop: Str_Of(cfg.backdrop)
         focus: index
     })
-    if not m.player.visible
+    if not Player_IsOpen()
         m.list.visible = true
         if m.top.dialog = invalid then m.list.setFocus(true)
     end if

@@ -191,7 +191,6 @@ sub Ex_ShowParental()
 end sub
 
 sub Ex_HideParental()
-    m.global.setField("uiAct", "PlayerScreen.Ex_HideParental")
     m.parentalBox.visible = false
 end sub
 
@@ -438,7 +437,6 @@ sub Ex_PostFill()
 end sub
 
 sub Ex_PostLogo()
-    m.global.setField("uiAct", "PlayerScreen.Ex_PostLogo")
     if m.postLogo.uri <> "" and m.postLogo.loadStatus = "ready"
         m.postLogo.visible = true
         m.postTitle.visible = false
@@ -506,7 +504,6 @@ sub Ex_PaintPost()
 end sub
 
 sub Ex_PostTick()
-    m.global.setField("uiAct", "PlayerScreen.Ex_PostTick")
     if not m.postBox.visible then
         m.postTimer.control = "stop"
         return
@@ -681,7 +678,6 @@ sub Ex_OnStill_Run()
 end sub
 
 sub Ex_OnStillLogo()
-    m.global.setField("uiAct", "PlayerScreen.Ex_OnStillLogo")
     if m.stillLogo.loadStatus = "ready" and m.stillLogo.uri <> ""
         m.stillLogo.visible = true
         m.stillShow.visible = false
@@ -950,7 +946,6 @@ sub Ex_SubSyncOpen()
 end sub
 
 sub Ex_SubSyncClose()
-    m.global.setField("uiAct", "PlayerScreen.Ex_SubSyncClose")
     m.subBarOn = false
     if m.subSyncBox <> invalid then m.subSyncBox.visible = false
     if m.subSyncTimer <> invalid then m.subSyncTimer.control = "stop"
@@ -1109,7 +1104,6 @@ sub Ex_SubOff()
 end sub
 
 sub Ex_OnSubsLoaded(event as object)
-    m.global.setField("uiAct", "PlayerScreen.Ex_OnSubsLoaded")
     task = event.getRoSGNode()
     if m.subTask = invalid or not task.isSameNode(m.subTask) then return
     m.subTask = invalid
@@ -1290,7 +1284,6 @@ sub Ex_PillSet(p as object, w as integer, color as string)
 end sub
 
 sub Ex_OnSecond()
-    m.global.setField("uiAct", "PlayerScreen.Ex_OnSecond")
     pt = CreateObject("roTimespan")
     try
         Ex_OnSecond_Run()
@@ -1301,7 +1294,6 @@ sub Ex_OnSecond()
 end sub
 
 sub Ex_OnSegments()
-    m.global.setField("uiAct", "PlayerScreen.Ex_OnSegments")
     try
         Ex_OnSegments_Run()
     catch e
@@ -1310,7 +1302,6 @@ sub Ex_OnSegments()
 end sub
 
 sub Ex_OnParental()
-    m.global.setField("uiAct", "PlayerScreen.Ex_OnParental")
     try
         Ex_OnParental_Run()
     catch e
@@ -1319,7 +1310,6 @@ sub Ex_OnParental()
 end sub
 
 sub Ex_OnStill()
-    m.global.setField("uiAct", "PlayerScreen.Ex_OnStill")
     try
         Ex_OnStill_Run()
     catch e
@@ -1344,7 +1334,6 @@ sub Ex_Crash(e as object)
 end sub
 
 sub EpP_Open()
-    m.global.setField("uiAct", "PlayerScreen.EpP_Open")
     data = m.top.episodes
     if data = invalid or type(data.seasons) <> "roArray" or data.seasons.Count() = 0 then return
     m.epSeasons = data.seasons

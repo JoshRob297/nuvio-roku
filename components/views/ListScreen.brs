@@ -16,7 +16,6 @@ sub init()
 end sub
 
 sub render()
-    m.global.setField("uiAct", "ListScreen.render")
     cfg = m.top.config
     if cfg = invalid then return
     m.titleLabel.text = textOf(cfg.title)
@@ -63,19 +62,16 @@ sub render()
 end sub
 
 sub applyAccent()
-    m.global.setField("uiAct", "ListScreen.applyAccent")
     color = m.top.accent
     if color = "" then return
     m.mark.color = color
 end sub
 
 sub onItemSelected()
-    m.global.setField("uiAct", "ListScreen.onItemSelected")
     m.top.selected = m.list.itemSelected
 end sub
 
 sub onItemFocused()
-    m.global.setField("uiAct", "ListScreen.onItemFocused")
     showDetail(m.list.itemFocused)
 end sub
 
@@ -87,12 +83,10 @@ sub showDetail(index as integer)
 end sub
 
 sub onFocusChanged()
-    m.global.setField("uiAct", "ListScreen.onFocusChanged")
     if m.top.hasFocus() then m.list.setFocus(true)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "ListScreen.onKeyEvent")
     if not press then return false
     if key = "back"
         m.top.back = true

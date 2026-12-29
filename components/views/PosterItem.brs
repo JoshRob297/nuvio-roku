@@ -37,12 +37,7 @@ sub init()
 end sub
 
 sub noteAct(name as string)
-    ' Compatibilidad con la nota de actividad de Fase 1: sin campo diagUi no escribe en m.global.
-    if not m.global.hasField("uiAct") then return
-    if not m.global.hasField("diagUi") then return
-    if m.global.diagUi <> true then return
-    if m.global.uiAct = name then return
-    m.global.setField("uiAct", name)
+    ' Fase 3A: diagnostico de actividad retirado; sin escrituras a m.global.
 end sub
 
 sub onArtStatus()

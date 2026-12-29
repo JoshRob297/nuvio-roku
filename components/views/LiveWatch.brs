@@ -122,7 +122,6 @@ sub Overlay_Hide()
 end sub
 
 sub onOvTimer()
-    m.global.setField("uiAct", "LiveScreen.onOvTimer")
     if m.zone = "groups" then return
     Overlay_Hide()
 end sub
@@ -293,7 +292,6 @@ sub Watch_HideBar()
 end sub
 
 sub onBarTimer()
-    m.global.setField("uiAct", "LiveScreen.onBarTimer")
     if m.watchMsg.text <> ""
         if m.barAt <> invalid
             m.barAt = invalid
@@ -426,7 +424,6 @@ sub Watch_Error()
 end sub
 
 sub onZap()
-    m.global.setField("uiAct", "LiveScreen.onZap")
     m.zapping = false
     if m.mode <> "watch" then return
     c = Live_Chan(m.sel)

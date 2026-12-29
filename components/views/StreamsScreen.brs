@@ -26,7 +26,6 @@ sub init()
 end sub
 
 sub onInfo()
-    m.global.setField("uiAct", "StreamsScreen.onInfo")
     info = m.top.info
     if info = invalid then return
     m.filter = ""
@@ -55,7 +54,6 @@ function Txt(v as dynamic) as string
 end function
 
 sub onLogo()
-    m.global.setField("uiAct", "StreamsScreen.onLogo")
     if m.logo.loadStatus = "ready" and m.logo.uri <> ""
         m.logo.visible = true
         m.title.visible = false
@@ -63,7 +61,6 @@ sub onLogo()
 end sub
 
 sub onStreams()
-    m.global.setField("uiAct", "StreamsScreen.onStreams")
     buildChips()
     buildGrid()
 end sub
@@ -75,7 +72,6 @@ function streamList() as object
 end function
 
 sub buildChips()
-    m.global.setField("uiAct", "StreamsScreen.buildChips")
     m.resumeRow.removeChildrenIndex(m.resumeRow.getChildCount(), 0)
     m.resumeDef = invalid
     resume = Txt(m.top.resume)
@@ -162,7 +158,6 @@ sub paintChip(d as object, focused as boolean, selected as boolean)
 end sub
 
 sub paintChips()
-    m.global.setField("uiAct", "StreamsScreen.paintChips")
     if m.chips = invalid then return
     active = m.top.isInFocusChain()
     if m.resumeDef <> invalid then paintChip(m.resumeDef, active and m.zone = "resume", false)
@@ -228,7 +223,6 @@ sub buildGrid()
 end sub
 
 sub updateStatus()
-    m.global.setField("uiAct", "StreamsScreen.updateStatus")
     total = streamList().Count()
     if m.shown.Count() = 0
         m.status.visible = true
@@ -254,7 +248,6 @@ sub updateStatus()
 end sub
 
 sub onFocusChange()
-    m.global.setField("uiAct", "StreamsScreen.onFocusChange")
     if not m.top.hasFocus()
         paintChips()
         return
@@ -269,7 +262,6 @@ sub onFocusChange()
 end sub
 
 sub onSelect()
-    m.global.setField("uiAct", "StreamsScreen.onSelect")
     if not m.grid.isInFocusChain() then return
     m.zone = "grid"
     index = m.grid.itemSelected
@@ -314,7 +306,6 @@ sub focusChips(zone as string)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "StreamsScreen.onKeyEvent")
     if not press then return false
     if key = "back"
         m.top.event = { type: "back" }

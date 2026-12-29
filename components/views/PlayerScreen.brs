@@ -1,5 +1,12 @@
 sub init()
-    m.video = m.top.findNode("video")
+    m.videoHost = m.top.findNode("videoHost")
+    m.video = m.videoHost.createChild("Video")
+    m.video.id = "video"
+    m.video.width = 1920
+    m.video.height = 1080
+    m.video.enableUI = false
+    m.video.enableTrickPlay = false
+    m.video.focusable = false
     m.top.video = m.video
     m.buffering = m.top.findNode("buffering")
     m.loadScreen = m.top.findNode("loadScreen")
@@ -107,7 +114,6 @@ function createTimer(seconds as float) as object
 end function
 
 sub onActive()
-    m.global.setField("uiAct", "PlayerScreen.onActive")
     if m.top.active
         m.controls.visible = false
         m.panel.visible = false
@@ -131,17 +137,14 @@ sub onActive()
 end sub
 
 sub onVideoFocus()
-    m.global.setField("uiAct", "PlayerScreen.onVideoFocus")
     if m.top.active and m.video.hasFocus() and not m.panel.visible then m.top.setFocus(true)
 end sub
 
 sub onTopFocus()
-    m.global.setField("uiAct", "PlayerScreen.onTopFocus")
     if m.panel.visible and m.top.hasFocus() then m.panel.setFocus(true)
 end sub
 
 sub onInfo()
-    m.global.setField("uiAct", "PlayerScreen.onInfo")
     info = m.top.info
     m.exInfo = info
     if info = invalid then return
@@ -196,7 +199,6 @@ sub onInfo()
 end sub
 
 sub onLoadLogo()
-    m.global.setField("uiAct", "PlayerScreen.onLoadLogo")
     if m.loadLogo.loadStatus = "ready" and m.loadLogo.uri <> ""
         m.loadLogo.visible = true
         m.loadTitle.visible = false
@@ -213,7 +215,6 @@ sub hideLoadScreen()
 end sub
 
 sub onBufTimer()
-    m.global.setField("uiAct", "PlayerScreen.onBufTimer")
     if m.video.state <> "buffering" or not m.started or m.postBox.visible then return
     m.bufPct = -1
     paintLoadText()
@@ -222,7 +223,6 @@ sub onBufTimer()
 end sub
 
 sub onBufferStatus()
-    m.global.setField("uiAct", "PlayerScreen.onBufferStatus")
     st = m.video.bufferingStatus
     if type(st) <> "roAssociativeArray" or not m.loadScreen.visible then return
     m.bufPct = ToInt(st.percentage, -1)
@@ -230,12 +230,10 @@ sub onBufferStatus()
 end sub
 
 sub onLoadStatus()
-    m.global.setField("uiAct", "PlayerScreen.onLoadStatus")
     Load_Push(Str_Of(m.top.loadStatus), false)
 end sub
 
 sub onLoadNote()
-    m.global.setField("uiAct", "PlayerScreen.onLoadNote")
     Load_Push(Str_Of(m.top.loadNote), true)
 end sub
 
@@ -260,7 +258,6 @@ sub Load_Push(text as string, important as boolean)
 end sub
 
 sub Load_Next()
-    m.global.setField("uiAct", "PlayerScreen.Load_Next")
     if m.loadQueue.Count() = 0
         m.holding = false
         return
@@ -276,7 +273,6 @@ sub Load_Next()
 end sub
 
 sub paintLoadText()
-    m.global.setField("uiAct", "PlayerScreen.paintLoadText")
     if not m.top.loadDetails
         m.loadPct.text = ""
         return
@@ -299,7 +295,6 @@ sub setLogo(logo as string)
 end sub
 
 sub onMetaPatch()
-    m.global.setField("uiAct", "PlayerScreen.onMetaPatch")
     p = m.top.metaPatch
     if type(p) <> "roAssociativeArray" then return
     if Str_Of(p.metaLine) <> "" and m.meta.text = ""
@@ -362,7 +357,6 @@ sub Badges_Fill(group as object, list as object, size as integer)
 end sub
 
 sub onBadgeSized()
-    m.global.setField("uiAct", "PlayerScreen.onBadgeSized")
     for each g in [m.playBadges, m.pauseBadges]
         x = 0
         for i = 0 to g.getChildCount() - 1
@@ -378,7 +372,6 @@ sub onBadgeSized()
 end sub
 
 sub onLogo()
-    m.global.setField("uiAct", "PlayerScreen.onLogo")
     logo = m.top.logo
     sized = Img_Sized(logo, "w500")
     if logo = "" or sized = m.logo.uri then return
@@ -392,7 +385,6 @@ sub onLogo()
 end sub
 
 sub onLogoStatus()
-    m.global.setField("uiAct", "PlayerScreen.onLogoStatus")
     if m.logo.loadStatus = "ready" and m.logo.uri <> ""
         m.logo.visible = true
         m.title.visible = false
@@ -400,7 +392,6 @@ sub onLogoStatus()
 end sub
 
 sub onPauseLogoStatus()
-    m.global.setField("uiAct", "PlayerScreen.onPauseLogoStatus")
     if m.pauseLogo.loadStatus = "ready" and m.pauseLogo.uri <> ""
         m.pauseLogo.visible = true
         m.pauseTitle.visible = false
@@ -500,12 +491,10 @@ sub restartPauseTimer()
 end sub
 
 sub onHideTimer()
-    m.global.setField("uiAct", "PlayerScreen.onHideTimer")
     if not m.panel.visible and m.video.state = "playing" then hideControls()
 end sub
 
 sub applyAudioPreference()
-    m.global.setField("uiAct", "PlayerScreen.applyAudioPreference")
     if m.audioApplied then return
     info = m.top.info
     if info = invalid then return
@@ -570,7 +559,6 @@ function Audio_Playable(t as object) as boolean
 end function
 
 sub onAudioChanged()
-    m.global.setField("uiAct", "PlayerScreen.onAudioChanged")
     if m.userAudio = "" or m.audioFixes >= 3 then return
     current = m.video.currentAudioTrack
     if current = "" or current = m.userAudio then return
@@ -594,7 +582,6 @@ function currentAudioLang() as string
 end function
 
 sub onResumeOverride()
-    m.global.setField("uiAct", "PlayerScreen.onResumeOverride")
     ov = m.top.resumeOverride
     if type(ov) <> "roAssociativeArray" then return
     if ov.resumeAt <> invalid
@@ -808,7 +795,6 @@ sub Player_SortTracksInGroup(tracks as object)
 end sub
 
 sub onExtraSubs()
-    m.global.setField("uiAct", "PlayerScreen.onExtraSubs")
     m.subGroupsCache = invalid
     if not m.top.active then return
     if not Bool_Of(m.userSubChosen, false) and not Bool_Of(m.subsMatchedPrimary, false)
@@ -832,7 +818,6 @@ sub applySubtitlePreference()
 end sub
 
 sub applySubtitlePreference_Run()
-    m.global.setField("uiAct", "PlayerScreen.applySubtitlePreference")
     if m.subsApplied or Bool_Of(m.userSubChosen, false) then return
     info = m.top.info
     if info = invalid then return
@@ -917,7 +902,6 @@ sub applySubtitlePreference_Run()
 end sub
 
 sub onPauseTimer()
-    m.global.setField("uiAct", "PlayerScreen.onPauseTimer")
     info = m.top.info
     if info <> invalid and not Bool_Of(info.pauseOverlay, true) then return
     if m.video.state = "paused" and not m.panel.visible and not Bool_Of(m.subBarOn, false)
@@ -927,7 +911,6 @@ sub onPauseTimer()
 end sub
 
 sub updateClock()
-    m.global.setField("uiAct", "PlayerScreen.updateClock")
     now = CreateObject("roDateTime")
     now.ToLocalTime()
     m.clock.text = Fmt_Clock(now)
@@ -996,7 +979,6 @@ sub Seek_Guard(target as integer)
 end sub
 
 sub onSeekGuard()
-    m.global.setField("uiAct", "PlayerScreen.onSeekGuard")
     if not m.top.visible or m.seekGuardAt = invalid then return
     state = m.video.state
     if state = "playing" or state = "paused" or state = "finished" then return
@@ -1104,7 +1086,6 @@ sub seekBy(delta as integer)
 end sub
 
 sub applySeek()
-    m.global.setField("uiAct", "PlayerScreen.applySeek")
     if m.seekTarget >= 0 and m.top.pipe
         target = m.seekTarget
         m.applied = target
@@ -1171,12 +1152,10 @@ sub closePanel()
 end sub
 
 sub onPanelClosed()
-    m.global.setField("uiAct", "PlayerScreen.onPanelClosed")
     if m.panel.visible then closePanel()
 end sub
 
 sub onPanelChosen()
-    m.global.setField("uiAct", "PlayerScreen.onPanelChosen")
     choiceStr = Str_Of(m.panel.chosen)
     if choiceStr = "__back__"
         if m.panelKind = "subsLang"
@@ -1413,7 +1392,6 @@ sub openScreen()
 end sub
 
 sub onSrcPanel()
-    m.global.setField("uiAct", "PlayerScreen.onSrcPanel")
     r = m.srcPanel.result
     m.srcPanel.visible = false
     m.srcPanel.setFocus(false)
@@ -1547,7 +1525,6 @@ sub choosePanel(index as integer)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "PlayerScreen.onKeyEvent")
     if not press then return false
     if m.panel.visible then return true
     if m.epPanel.visible then return EpP_Key(key)
@@ -1630,13 +1607,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 sub onPartyText()
-    m.global.setField("uiAct", "PlayerScreen.onPartyText")
     m.partyLabel.text = m.top.partyText
     m.partyLabel.visible = m.top.partyText <> ""
 end sub
 
 sub onState()
-    m.global.setField("uiAct", "PlayerScreen.onState")
     pt = CreateObject("roTimespan")
     try
         onState_Run()
@@ -1647,10 +1622,42 @@ sub onState()
 end sub
 
 sub onPosition()
-    m.global.setField("uiAct", "PlayerScreen.onPosition")
     try
         onPosition_Run()
     catch e
         Ex_Crash(e)
     end try
+end sub
+
+
+sub onUnmount()
+    try
+        if m.hideTimer <> invalid then m.hideTimer.control = "stop"
+        if m.pauseTimer <> invalid then m.pauseTimer.control = "stop"
+        if m.seekTimer <> invalid then m.seekTimer.control = "stop"
+        if m.clockTimer <> invalid then m.clockTimer.control = "stop"
+        if m.bufTimer <> invalid then m.bufTimer.control = "stop"
+        if m.holdTimer <> invalid then m.holdTimer.control = "stop"
+        if m.exTimer <> invalid then m.exTimer.control = "stop"
+        if m.postTimer <> invalid then m.postTimer.control = "stop"
+        if m.subSyncTimer <> invalid then m.subSyncTimer.control = "stop"
+        if m.parentalTimer <> invalid then m.parentalTimer.control = "stop"
+        if m.seekGuard <> invalid then m.seekGuard.control = "stop"
+        if m.video <> invalid
+            m.video.unobserveField("state")
+            m.video.unobserveField("availableAudioTracks")
+            m.video.unobserveField("bufferingStatus")
+            m.video.unobserveField("currentAudioTrack")
+            m.video.unobserveField("availableSubtitleTracks")
+            m.video.unobserveField("focusedChild")
+            m.video.unobserveField("position")
+            m.video.control = "stop"
+            m.video.content = invalid
+        end if
+    catch e
+    end try
+    m.loadQueue = []
+    m.buttons = []
+    m.controls = invalid
+    m.pauseScreen = invalid
 end sub

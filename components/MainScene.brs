@@ -23,8 +23,8 @@ sub init()
     m.login = invalid
     m.loginPoll = invalid
     m.accountTask = invalid
-    m.player = m.top.findNode("player")
-    m.playerVideo = m.player.video
+    m.player = invalid
+    m.playerVideo = invalid
     m.loading = m.top.findNode("loading")
     m.skeleton = m.top.findNode("skeleton")
     m.spinner = m.top.findNode("spinner")
@@ -107,7 +107,7 @@ sub init()
     m.searchFocus = "keyboard"
     m.searchRoot = CreateObject("roSGNode", "ContentNode")
 
-    m.global.addFields({ syncDirty: 0, corners: "auto", uiAct: "", iptvGen: 0, storeIndexReady: false, passStar: false })
+    m.global.addFields({ syncDirty: 0, corners: "auto", iptvGen: 0, storeIndexReady: false, passStar: false })
     m.global.addField("storeFiles", "assocarray", false)
     m.global.storeFiles = {}
     m.storeIndexTask = CreateObject("roSGNode", "StoreIndexTask")
@@ -206,9 +206,7 @@ sub init()
     m.list.observeField("selected", "onListSelected")
     m.list.observeField("back", "onListBack")
     m.loginTimer.observeField("fire", "onLoginTimer")
-    m.player.observeField("event", "onPlayerEventShell")
-    m.playerVideo.observeField("position", "onPlayerPosition")
-    m.playerVideo.observeField("state", "onPlayerVideoState")
+    ' PlayerScreen es lazy: Player_Ensure() crea nodo+Video al reproducir (ver Playback.brs).
     m.scrobbleState = ""
 
     startServer()
@@ -268,8 +266,8 @@ sub Shell_CleanupHidden()
     if m.updatePrompt <> invalid and not m.updatePrompt.visible then Update_Unload()
     if m.ambient <> invalid and not m.ambient.active then Ambient_Unload()
     if m.livePage <> invalid and not m.livePage.visible and not m.livePage.active and not Bool_Of(m.liveWatchOn, false) and m.page <> "live" and not Bool_Of(m.settingsOpen, false) then Live_Unload()
-    if m.ratePanel <> invalid and Shell_IsReal(m.ratePanel, "RatePanel") and not m.ratePanel.visible and not m.detailsOpen and not m.player.visible then RatePanel_Unload()
-    if m.trailerPlayer <> invalid and not Bool_Of(m.trailerOpen, false) and not m.details.visible then Trailer_Unload()
+    if m.ratePanel <> invalid and Shell_IsReal(m.ratePanel, "RatePanel") and not m.ratePanel.visible and not m.detailsOpen and not Player_IsOpen() then RatePanel_Unload()
+    if m.trailerPlayer <> invalid and not Bool_Of(m.trailerOpen, false) and (m.details = invalid or not m.details.visible) then Trailer_Unload()
     if m.keyboard <> invalid and m.page <> "search" and m.page <> "discover" then Keyboard_Unload()
 end sub
 
@@ -657,6 +655,7 @@ sub onSettingsLeaveShell()
 end sub
 
 sub onPlayerEventShell()
+    if m.player = invalid then return
     ev = m.player.event
     kind = ""
     if type(ev) = "roAssociativeArray" then kind = Str_Of(ev.type)
@@ -666,6 +665,7 @@ sub onPlayerEventShell()
 end sub
 
 sub onDetailsVisibleShell()
+    if m.details = invalid then return
     if m.details.visible
         RatePanel_Ensure()
         Trailer_Ensure()
@@ -773,15 +773,15 @@ sub applyTheme()
     m.accent = "0x" + m.prefs.accent + "FF"
     m.global.accent = m.accent
     m.global.clock24 = Bool_Of(St_Pref("clock24"), false)
-    m.list.accent = m.accent
+    if m.list <> invalid then m.list.accent = m.accent
     if m.settings <> invalid and m.settings.hasField("accent") then m.settings.accent = m.accent
-    m.details.accent = m.accent
-    m.player.accent = m.accent
+    if m.details <> invalid then m.details.accent = m.accent
+    if m.player <> invalid then m.player.accent = m.accent
     m.nav.accent = m.accent
     m.nav.modern = Bool_Of(St_Pref("navModern"), false)
     m.nav.blur = Bool_Of(St_Pref("navBlur"), false)
     m.nav.collapsed = Bool_Of(St_Pref("navCollapsed"), false)
-    m.streamsScreen.accent = m.accent
+    if m.streamsScreen <> invalid then m.streamsScreen.accent = m.accent
     m.ui = {
         expandOn: Bool_Of(St_Pref("expandPoster"), true)
         expandDelay: ToInt(St_Pref("expandDelay"), 3)
@@ -795,10 +795,12 @@ sub applyTheme()
     m.nav.profileName = Str_Glyphs(Str_Of(profile.name))
     m.nav.profileColor = St_ProfileColor(St_ActiveProfileIndex())
     m.nav.profileAvatar = Str_Of(profile.avatar)
-    if m.prefs.captions
-        m.playerVideo.globalCaptionMode = "On"
-    else
-        m.playerVideo.globalCaptionMode = "Off"
+    if m.playerVideo <> invalid
+        if m.prefs.captions
+            m.playerVideo.globalCaptionMode = "On"
+        else
+            m.playerVideo.globalCaptionMode = "Off"
+        end if
     end if
 end sub
 
@@ -920,7 +922,7 @@ sub Profile_Enter(pid as string)
     if changed
         m.needsReload = true
         m.stack.Clear()
-        m.list.visible = false
+        if m.list <> invalid then m.list.visible = false
         closeDetails(false)
         m.homeRows.content = invalid
         m.homeRows.visible = false
@@ -1164,7 +1166,6 @@ sub onUiWatch()
     m.uiLast = now
     if gap > 2000
         last = Str_Of(m.lastAct)
-        if m.global.hasField("uiAct") then last = last + " | " + Str_Of(m.global.uiAct)
         Dbg_Log("stall " + gap.ToStr() + "ms after " + last)
         m.uiStalls = ToInt(m.uiStalls, 0) + 1
         if m.uiStalls = 3 and Perf_Mode() = "auto" and not Perf_Light()
@@ -1324,14 +1325,14 @@ end sub
 
 function overlayOpen() as boolean
     if m.ambient <> invalid and m.ambient.active then return true
-    if m.sheet.visible then return true
+    if m.sheet <> invalid and m.sheet.visible then return true
     if m.ratePanel <> invalid and m.ratePanel.visible then return true
     if m.updatePrompt <> invalid and m.updatePrompt.visible then return true
     if m.auth <> invalid and m.auth.visible then return true
     if m.trackAuth <> invalid and m.trackAuth.visible then return true
     if m.partyPanel <> invalid and m.partyPanel.visible then return true
     if m.partyJoin <> invalid and m.partyJoin.visible then return true
-    if m.player.visible then return true
+    if Player_IsOpen() then return true
     if Bool_Of(m.trailerOpen, false) then return true
     if m.profiles <> invalid and m.profiles.visible then return true
     if m.streamsOpen then return true
@@ -1353,7 +1354,7 @@ sub focusCurrent()
         m.ratePanel.setFocus(true)
         return
     end if
-    if m.sheet.visible
+    if m.sheet <> invalid and m.sheet.visible
         m.sheet.setFocus(true)
     else if m.updatePrompt <> invalid and m.updatePrompt.visible
         m.updatePrompt.setFocus(true)
@@ -1367,19 +1368,19 @@ sub focusCurrent()
         m.partyJoin.setFocus(true)
     else if Bool_Of(m.trailerOpen, false) and m.trailerPlayer <> invalid
         m.trailerPlayer.setFocus(true)
-    else if m.player.visible
+    else if Player_IsOpen()
         m.player.setFocus(true)
-    else if m.streamsOpen
+    else if m.streamsOpen and m.streamsScreen <> invalid
         m.streamsScreen.setFocus(true)
     else if m.profiles <> invalid and m.profiles.visible
         m.profiles.setFocus(true)
-    else if m.stack.Count() > 0
+    else if m.stack.Count() > 0 and m.list <> invalid
         m.list.setFocus(true)
     else if Bool_Of(m.settingsOpen, false) and Shell_IsReal(m.settings, "SettingsScreen")
         m.settings.setFocus(true)
-    else if m.detailsOpen and not m.details.visible and m.ctx <> invalid and Bool_Of(m.ctx.direct, false)
+    else if m.detailsOpen and m.details <> invalid and not m.details.visible and m.ctx <> invalid and Bool_Of(m.ctx.direct, false)
         closeDetails(true)
-    else if m.detailsOpen
+    else if m.detailsOpen and m.details <> invalid
         m.details.setFocus(true)
     else if m.area = "nav"
         m.nav.setFocus(true)
@@ -1617,7 +1618,7 @@ end sub
 
 sub Continue_Play(item as object, action as string)
     openDetails(item)
-    m.details.visible = false
+    if m.details <> invalid then m.details.visible = false
     m.ctx.direct = true
     if action = "play" and item.hasField("cwNext") and Str_Of(item.videoId) <> "" then m.ctx.cwPick = { videoId: Str_Of(item.videoId), nextUp: item.cwNext, at: ToInt(item.cwAt, 0) }
     runDetailAction(action)
@@ -1858,7 +1859,7 @@ sub cancelBusy()
     m.autoPlay = false
     m.autoTimer.control = "stop"
     if m.ctx <> invalid and m.ctx.DoesExist("decided") then m.ctx.decided = true
-    if m.player.visible and m.playerVideo.state <> "playing" and m.playerVideo.state <> "paused"
+    if Player_IsOpen() and m.playerVideo <> invalid and m.playerVideo.state <> "playing" and m.playerVideo.state <> "paused"
         hideBusy()
         closePlayer(false)
         return
@@ -1922,7 +1923,7 @@ sub Deep_Try()
     if parts.Count() >= 3 and Left(id, 2) = "tt" then base = parts[0]
     kind = "movie"
     if mt = "series" or mt = "season" or mt = "episode" or base <> id then kind = "series"
-    if m.player.visible then closePlayer(true)
+    if Player_IsOpen() then closePlayer(true)
     item = CreateObject("roSGNode", "ContentNode")
     item.title = ""
     item.addFields({ itemType: kind, metaId: base, videoId: "", background: "", metaLine: "", episodeLabel: "", progress: 0.0, logo: "", rating: "", fallback: "", portrait: "" })
@@ -1943,7 +1944,7 @@ sub reloadWhenIdle()
         loadHome()
     else
         m.needsReload = true
-        if m.stack.Count() > 0 and not m.player.visible then renderMenu(m.stack.Peek().focus)
+        if m.stack.Count() > 0 and not Player_IsOpen() then renderMenu(m.stack.Peek().focus)
     end if
 end sub
 
@@ -1951,9 +1952,9 @@ sub onServerChanged()
     m.lastAct = "onServerChanged"
     what = m.server.changed
     if what = "search"
-        if m.player.visible then return
+        if Player_IsOpen() then return
         m.stack.Clear()
-        m.list.visible = false
+        if m.list <> invalid then m.list.visible = false
         closeDetails(false)
         m.profiles.visible = false
         Profile_Unload()
@@ -1984,7 +1985,7 @@ sub onServerChanged()
     if what = "theme"
         applyTheme()
         if Bool_Of(m.settingsOpen, false) then refreshSettings()
-        if m.stack.Count() > 0 and not m.player.visible then renderMenu(m.stack.Peek().focus)
+        if m.stack.Count() > 0 and not Player_IsOpen() then renderMenu(m.stack.Peek().focus)
         return
     end if
     reloadWhenIdle()
@@ -2442,7 +2443,7 @@ end sub
 sub onProgressTimer()
     m.lastAct = "onProgressTimer"
     if m.progressTask <> invalid then return
-    if m.accountTask <> invalid or m.pushTask <> invalid or m.player.visible or m.busy
+    if m.accountTask <> invalid or m.pushTask <> invalid or Player_IsOpen() or m.busy
         m.progressSoon.control = "stop"
         m.progressSoon.control = "start"
         return

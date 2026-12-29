@@ -212,6 +212,54 @@ function checkScriptGraph() {
   else pass(`grafo scripts  ${xmlCount} XML, UtilPure sin dependencias, UtilApp con I18n+UtilPure, sin BS1140 ignorado`);
 }
 
+// ---------- 2c. Fase 3A: 0 <Video> en XML, 0 uiAct y 0 Flush fuera de Store ----------
+function checkPhase3Static() {
+  const problems = [];
+  let videoTags = 0;
+  let uiActRefs = 0;
+  let flushOutsideStore = 0;
+  const scanDir = (dir, rel = "components") => {
+    for (const name of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, name);
+      const relPath = `${rel}/${name}`;
+      if (fs.statSync(full).isDirectory()) {
+        scanDir(full, relPath);
+        continue;
+      }
+      if (!/\.(brs|xml)$/.test(name)) continue;
+      const text = fs.readFileSync(full, "utf8");
+      if (name.endsWith(".xml")) {
+        const hits = text.match(/<Video\b/g);
+        if (hits) videoTags += hits.length;
+      }
+      const stripped = text.replace(/^\s*'.*$/gm, "");
+      const uiHits = stripped.match(/\buiAct\b/g);
+      if (uiHits) {
+        uiActRefs += uiHits.length;
+        problems.push(`${relPath}: referencia uiAct`);
+      }
+      if (!relPath.endsWith("components/Store.brs")) {
+        const flushes = stripped.match(/\bFlush\s*\(/g);
+        if (flushes) {
+          flushOutsideStore += flushes.length;
+          problems.push(`${relPath}: Flush() fuera de Store.brs`);
+        }
+      }
+    }
+  };
+  scanDir(path.join(root, "components"));
+  if (videoTags > 0) problems.push(`hay ${videoTags} nodo(s) <Video> en XML; deben crearse dinamicamente bajo demanda`);
+  const mainXml = fs.readFileSync(path.join(root, "components", "MainScene.xml"), "utf8");
+  if (/<PlayerScreen\b/.test(mainXml)) problems.push("MainScene.xml instancia PlayerScreen al arranque");
+  if (uiActRefs > 0) problems.push(`uiAct sigue en ${uiActRefs} referencias activas`);
+  if (flushOutsideStore > 0) problems.push(`Flush() en ${flushOutsideStore} puntos fuera de Store.brs`);
+  if (problems.length) {
+    fail("fase 3A estatico", problems.join("\n"));
+  } else {
+    pass("fase 3A estatico  0 <Video> XML, 0 uiAct, 0 Flush fuera de Store.brs");
+  }
+}
+
 // ---------- 3. Empaquetado: manifest presente y tamano < 4 MiB ----------
 function checkPackage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nuvio-pkg-"));
@@ -257,6 +305,7 @@ const suites = [
   { name: "test_util_pure.brs", files: [...corePure, assertLib] },
   { name: "test_http_swr.brs", files: [...core, p("components/Http.brs"), p("components/Store.brs"), p("components/Playback.brs"), assertLib] },
   { name: "test_device_profile.brs", files: [...corePure, p("components/core/DeviceProfile.brs"), p("components/ui/Router.brs"), assertLib] },
+  { name: "test_section_queue.brs", files: [...core, p("components/Store.brs"), assertLib] },
 ];
 
 function runSuite(suite) {
@@ -286,6 +335,7 @@ function runSuite(suite) {
   checkLocales();
   checkXmlIds();
   checkScriptGraph();
+  checkPhase3Static();
   checkPackage();
 
   console.log("\n== Suites unitarias (brs-node --no-sg) ==");

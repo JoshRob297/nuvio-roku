@@ -8,7 +8,6 @@ sub init()
 end sub
 
 sub onText()
-    m.global.setField("uiAct", "Toast.onText")
     text = m.top.text
     if text = "" then return
     m.label.width = 0
@@ -31,6 +30,5 @@ sub onText()
 end sub
 
 sub onTimer()
-    m.global.setField("uiAct", "Toast.onTimer")
     m.top.findNode("hide").control = "start"
 end sub

@@ -822,17 +822,17 @@ sub Screen_Apply(video as object, mode as string, trim as boolean)
     video.height = r.h
 end sub
 function Screen_Mode(key as string) as string
+    if m.screenModeOverride <> invalid and type(m.screenModeOverride) = "roAssociativeArray" and m.screenModeOverride.DoesExist(key)
+        return Str_Of(m.screenModeOverride[key])
+    end if
     sec = CreateObject("roRegistrySection", "nuviotv_screen")
     if sec.Exists(key) then return sec.Read(key)
     return "original"
 end function
-sub Screen_Save(key as string, mode as string)
-    sec = CreateObject("roRegistrySection", "nuviotv_screen")
-    sec.Write(key, mode)
-    sec.Flush()
-end sub
 function Perf_Mode() as string
-    v = CreateObject("roRegistrySection", "nuviotv_perf").Read("mode")
+    v = invalid
+    if m.perfModeOverride <> invalid then v = m.perfModeOverride
+    if v = invalid or Str_Of(v) = "" then v = CreateObject("roRegistrySection", "nuviotv_perf").Read("mode")
     if v <> "light" and v <> "normal" then v = "auto"
     return v
 end function
@@ -845,26 +845,16 @@ function Perf_Light() as boolean
     mode = Perf_Mode()
     light = mode = "light"
     if mode = "auto"
-        light = CreateObject("roRegistrySection", "nuviotv_perf").Read("auto") = "1"
-        if not light then light = LCase(Str_Of(CreateObject("roDeviceInfo").GetGraphicsPlatform())) = "directfb"
+        if m.perfAutoOverride = true
+            light = true
+        else
+            light = CreateObject("roRegistrySection", "nuviotv_perf").Read("auto") = "1"
+            if not light then light = LCase(Str_Of(CreateObject("roDeviceInfo").GetGraphicsPlatform())) = "directfb"
+        end if
     end if
     m.perfLight = light
     return light
 end function
-sub Perf_SetMode(mode as string)
-    sec = CreateObject("roRegistrySection", "nuviotv_perf")
-    sec.Write("mode", mode)
-    if mode <> "auto" then sec.Delete("auto")
-    sec.Flush()
-    m.perfLight = invalid
-end sub
-sub Perf_Learn()
-    sec = CreateObject("roRegistrySection", "nuviotv_perf")
-    if sec.Read("auto") = "1" then return
-    sec.Write("auto", "1")
-    sec.Flush()
-    m.perfLight = invalid
-end sub
 function Perf_Slots(n as integer) as integer
     if not Perf_Light() then return n
     k = Int(n / 2)

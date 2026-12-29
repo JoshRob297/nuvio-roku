@@ -32,6 +32,7 @@
         <field id="loadNote" type="string" alwaysNotify="true" onChange="onLoadNote" />
         <field id="loadDetails" type="boolean" value="true" onChange="paintLoadText" />
         <field id="resumeOverride" type="assocarray" onChange="onResumeOverride" />
+        <function name="onUnmount" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
@@ -44,7 +45,7 @@
     <children>
         <Rectangle width="1920" height="1080" color="0x000000FF" />
         <Poster id="postBg" visible="false" width="1920" height="1080" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" />
-        <Video id="video" width="1920" height="1080" enableUI="false" enableTrickPlay="false" focusable="false" />
+        <Group id="videoHost" />
         <Group id="loadScreen" visible="false">
             <Rectangle width="1920" height="1080" color="0x0B0B0FFF" />
             <Poster id="loadBg" width="1920" height="1080" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" opacity="0.4" />

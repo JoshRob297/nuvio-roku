@@ -83,7 +83,11 @@ end sub
 function St_OpKey(op as object) as string
     kind = Str_Of(op.op)
     if kind = "file" or kind = "delete" then return "f:" + Str_Of(op.name)
-    if kind = "reg" or kind = "regdel" then return "r:" + Str_Of(op.key)
+    if kind = "reg" or kind = "regdel"
+        section = Str_Of(op.section)
+        if section = "" then return "r:" + Str_Of(op.key)
+        return "r:" + section + ":" + Str_Of(op.key)
+    end if
     return kind
 end function
 
@@ -171,6 +175,7 @@ sub StoreWrite_Run(req as object)
     if type(ops) <> "roArray" then return
     if m.stApplied = invalid then m.stApplied = {}
     needFlush = false
+    flushSections = {}
     for each op in ops
         if type(op) = "roAssociativeArray"
             kind = Str_Of(op.op)
@@ -183,17 +188,27 @@ sub StoreWrite_Run(req as object)
                 else if kind = "delete"
                     St_DeleteFileRun(Str_Of(op.name))
                 else if kind = "reg"
-                    St_Section().Write(Str_Of(op.key), FormatJson(op.value))
+                    section = Str_Of(op.section)
+                    if section = "" then section = "nuviotv"
+                    CreateObject("roRegistrySection", section).Write(Str_Of(op.key), FormatJson(op.value))
+                    flushSections[section] = true
                     needFlush = true
                 else if kind = "regdel"
-                    sec = St_Section()
+                    section = Str_Of(op.section)
+                    if section = "" then section = "nuviotv"
+                    sec = CreateObject("roRegistrySection", section)
                     if sec.Exists(Str_Of(op.key)) then sec.Delete(Str_Of(op.key))
+                    flushSections[section] = true
                     needFlush = true
                 end if
             end if
         end if
     end for
-    if needFlush and St_IsTask() then St_Section().Flush()
+    if needFlush and St_IsTask()
+        for each section in flushSections
+            CreateObject("roRegistrySection", section).Flush()
+        end for
+    end if
 end sub
 
 sub St_QueueReg(key as string, value as dynamic)
@@ -202,6 +217,43 @@ end sub
 
 sub St_QueueRegDelete(key as string)
     St_QueueOp({ op: "regdel", key: key })
+end sub
+
+sub St_QueueSectionReg(section as string, key as string, value as dynamic)
+    St_QueueOp({ op: "reg", section: section, key: key, value: value })
+end sub
+
+sub St_QueueSectionRegDelete(section as string, key as string)
+    St_QueueOp({ op: "regdel", section: section, key: key })
+end sub
+
+' Fase 3A: escrituras de pantalla/perfil de rendimiento por cola async (sin Flush en UI).
+' Se conservan las firmas publicas Screen_Save / Perf_SetMode / Perf_Learn; viven aqui
+' (no en UtilPure) para que UtilPure siga sin dependencias de Store.
+sub Screen_Save(key as string, mode as string)
+    if m.screenModeOverride = invalid or type(m.screenModeOverride) <> "roAssociativeArray" then m.screenModeOverride = {}
+    m.screenModeOverride[key] = mode
+    St_QueueSectionReg("nuviotv_screen", key, mode)
+    St_TaskSend()
+end sub
+
+sub Perf_SetMode(mode as string)
+    m.perfModeOverride = mode
+    if mode <> "auto" then m.perfAutoOverride = false
+    m.perfLight = invalid
+    St_QueueSectionReg("nuviotv_perf", "mode", mode)
+    if mode <> "auto" then St_QueueSectionRegDelete("nuviotv_perf", "auto")
+    St_TaskSend()
+end sub
+
+sub Perf_Learn()
+    if m.perfAutoOverride = true then return
+    sec = CreateObject("roRegistrySection", "nuviotv_perf")
+    if sec.Read("auto") = "1" then return
+    m.perfAutoOverride = true
+    m.perfLight = invalid
+    St_QueueSectionReg("nuviotv_perf", "auto", "1")
+    St_TaskSend()
 end sub
 
 function St_Get(key as string, fallback as dynamic) as dynamic

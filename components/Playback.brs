@@ -2,6 +2,68 @@ function Play_SubsWaitSeconds() as float
     return 0.6
 end function
 
+function Player_IsOpen() as boolean
+    if m.player = invalid then return false
+    return m.player.visible = true
+end function
+
+function Player_Ensure() as dynamic
+    if m.player <> invalid then return m.player
+    try
+        node = CreateObject("roSGNode", "PlayerScreen")
+    catch e
+        return invalid
+    end try
+    if node = invalid then return invalid
+    node.id = "player"
+    node.visible = false
+    node.active = false
+    if m.accent <> invalid then node.accent = m.accent
+    Router_Mount(m.screenHost, node)
+    node.observeField("event", "onPlayerEventShell")
+    video = node.video
+    if video = invalid
+        Router_Detach(node)
+        return invalid
+    end if
+    video.observeField("position", "onPlayerPosition")
+    video.observeField("state", "onPlayerVideoState")
+    if m.prefs <> invalid and m.prefs.captions
+        video.globalCaptionMode = "On"
+    else
+        video.globalCaptionMode = "Off"
+    end if
+    m.player = node
+    m.playerVideo = video
+    return node
+end function
+
+sub Player_Unload()
+    node = m.player
+    video = m.playerVideo
+    m.player = invalid
+    m.playerVideo = invalid
+    if m.pipeTask <> invalid then Pipe_Stop()
+    if video <> invalid
+        try
+            video.unobserveField("position")
+            video.unobserveField("state")
+            video.control = "stop"
+            video.content = invalid
+        catch e
+        end try
+    end if
+    if node <> invalid
+        try
+            node.unobserveField("event")
+            if node.hasField("active") then node.active = false
+            if node.hasField("visible") then node.visible = false
+        catch e
+        end try
+        Router_Detach(node)
+    end if
+end sub
+
 function Play_TtffMs(fromMs as integer, toMs as integer) as integer
     if fromMs < 0 or toMs < 0 then return -1
     return toMs - fromMs
@@ -35,6 +97,7 @@ sub Metrics_LogPlaying()
 end sub
 
 sub openDetails(item as object)
+    if m.details = invalid then return
     Poster_Stop()
     m.autoCount = 0
     hideExpanded()
@@ -108,8 +171,10 @@ end function
 
 sub closeDetails(refocus as boolean)
     m.detailsOpen = false
-    m.details.visible = false
-    m.details.trailer = {}
+    if m.details <> invalid
+        m.details.visible = false
+        m.details.trailer = {}
+    end if
     m.metaTask = invalid
     m.trailerTask = invalid
     if refocus
@@ -130,6 +195,7 @@ end sub
 
 sub onDetailsMeta(event as object)
     m.lastAct = "onDetailsMeta"
+    if m.details = invalid then return
     task = event.getRoSGNode()
     if m.metaTask = invalid or not task.isSameNode(m.metaTask) then return
     m.metaTask = invalid
@@ -163,13 +229,13 @@ sub onDetailsMeta(event as object)
     if Str_Of(meta.logo) <> ""
         logoUrl = Img_Sized(Str_Of(meta.logo), "w500")
         m.ctx.logo = logoUrl
-        if m.player.visible then m.player.logo = Logo_Local(logoUrl)
+        if Player_IsOpen() then m.player.logo = Logo_Local(logoUrl)
     end if
     if Str_Of(meta.description) <> "" then m.ctx.description = Str_OneLine(meta.description)
     m.ctx.metaLine = Meta_Line(m.ctx.kind, meta)
     m.ctx.originalLang = Str_Of(meta.originalLanguage)
     startTrailerLookup(meta)
-    if m.player.visible
+    if Player_IsOpen()
         desc = m.ctx.description
         line = m.ctx.metaLine
         if Str_Of(m.ctx.episodeLabel) <> ""
@@ -206,6 +272,7 @@ sub onDetailsComments(event as object)
     task = event.getRoSGNode()
     if m.commentTask = invalid or not task.isSameNode(m.commentTask) then return
     m.commentTask = invalid
+    if m.details = invalid then return
     list = task.comments
     if type(list) <> "roArray" or list.Count() = 0 or m.ctx = invalid or type(m.ctx.meta) <> "roAssociativeArray" then return
     meta = m.ctx.meta
@@ -221,6 +288,7 @@ sub onDetailsComments(event as object)
 end sub
 
 sub Details_Extra()
+    if m.details = invalid then return
     meta = m.ctx.meta
     if meta = invalid then return
     rateSrc = Rate_Source(St_Integrations())
@@ -292,6 +360,7 @@ function resumeEntry() as dynamic
 end function
 
 sub renderDetailButtons()
+    if m.details = invalid then return
     buttons = []
     entry = resumeEntry()
     playLabel = L("Reproducir")
@@ -335,10 +404,12 @@ end sub
 sub onDetailsSelected()
     m.lastAct = "onDetailsSelected"
     if m.busy then return
+    if m.details = invalid then return
     runDetailAction(m.details.selected)
 end sub
 
 sub runDetailAction(action as string)
+    if m.details = invalid then return
     if Left(action, 6) = "epact:"
         EpAct_Run(action)
         return
@@ -409,6 +480,7 @@ sub runDetailAction(action as string)
 end sub
 
 sub Shuffle_Play()
+    if m.details = invalid then return
     today = CreateObject("roDateTime").ToISOString()
     today = Left(today, 10)
     pool = []
@@ -428,6 +500,7 @@ sub Shuffle_Play()
 end sub
 
 sub EpAct_Run(action as string)
+    if m.details = invalid then return
     rest = Mid(action, 7)
     cut = Instr(1, rest, ":")
     if cut = 0 then return
@@ -494,6 +567,7 @@ sub EpAct_Run(action as string)
 end sub
 
 sub Org_Open(index as integer)
+    if m.details = invalid then return
     ex = m.details.extra
     list = []
     if type(ex.networks) = "roArray" then list.Append(ex.networks)
@@ -517,6 +591,7 @@ sub Org_Open(index as integer)
 end sub
 
 sub Related_Open(action as string)
+    if m.details = invalid then return
     ex = m.details.extra
     list = invalid
     if Left(action, 5) = "more:" then list = ex.moreLike
@@ -910,7 +985,7 @@ sub onSubsLoaded(event as object)
         subs = task.subs
         if subs <> invalid and (subs.Count() > 0 or m.ctx.subs = invalid) then m.ctx.subs = subs
         if better then m.ctx.subsBetter = true
-        if m.player.visible then m.player.extraSubs = currentExternalSubs()
+        if Player_IsOpen() then m.player.extraSubs = currentExternalSubs()
     end if
     if m.subtitleTask = invalid or not task.isSameNode(m.subtitleTask) then return
     m.subtitleTask = invalid
@@ -918,7 +993,7 @@ sub onSubsLoaded(event as object)
         m.ctx.waitingSubs = false
         m.ctx.subsWaited = true
         m.subsWait.control = "stop"
-        if m.player.visible then launchAttempt()
+        if Player_IsOpen() then launchAttempt()
     end if
 end sub
 
@@ -965,12 +1040,12 @@ sub syncStreams()
             if m.ctx.streams[i].url = playing then m.ctx.sourceIndex = i
         end for
     end if
-    if m.player.visible
+    if Player_IsOpen()
         m.player.sources = sourceLabels()
         m.player.sourceCards = sourceCards()
         m.player.sourceIndex = ToInt(m.ctx.sourceIndex, 0)
     end if
-    if m.streamsOpen
+    if m.streamsOpen and m.streamsScreen <> invalid
         m.streamsScreen.streams = m.ctx.streams
         m.streamsScreen.loading = m.ctx.loading
     end if
@@ -1012,7 +1087,7 @@ sub Streams_Done(task as object)
     m.ctx.pool = final
     syncStreams()
     Subs_FromPool()
-    if m.streamsOpen then m.streamsScreen.note = noStreamsText()
+    if m.streamsOpen and m.streamsScreen <> invalid then m.streamsScreen.note = noStreamsText()
     if not m.ctx.decided and m.ctx.auto.active then tryAutoPick(true)
 end sub
 
@@ -1039,17 +1114,18 @@ sub tryAutoPick(final as boolean)
     hideBusy()
     m.ctx.nextAuto = false
     if m.ctx.streams.Count() = 0
-        if m.player.visible then closePlayer(false)
+        if Player_IsOpen() then closePlayer(false)
         showMessage(L("Sin enlaces"), noStreamsText())
         return
     end if
-    if m.player.visible then closePlayer(false)
+    if Player_IsOpen() then closePlayer(false)
     openStreams()
 end sub
 
 sub openStreams()
+    if m.streamsScreen = invalid then return
     m.ctx.nextAuto = false
-    if Bool_Of(m.ctx.refreshing, false) and m.streamsOpen
+    if Bool_Of(m.ctx.refreshing, false) and m.streamsOpen and m.streamsScreen <> invalid
         m.streamsScreen.note = ""
         m.streamsScreen.loading = true
         return
@@ -1085,7 +1161,7 @@ end sub
 
 sub closeStreams(refocus as boolean)
     m.streamsOpen = false
-    m.streamsScreen.visible = false
+    if m.streamsScreen <> invalid then m.streamsScreen.visible = false
     StopStreamTask()
     m.autoTimer.control = "stop"
     if refocus then focusCurrent()
@@ -1093,6 +1169,7 @@ end sub
 
 sub onStreamsEvent()
     m.lastAct = "onStreamsEvent"
+    if m.streamsScreen = invalid then return
     ev = m.streamsScreen.event
     if ev = invalid then return
     kind = Str_Of(ev.type)
@@ -1148,7 +1225,7 @@ sub playStream(index as integer, startAt as integer)
     if streams = invalid or index < 0 or index >= streams.Count() then return
     s = streams[index]
     prevUrl = Str_Of(m.ctx.playingUrl)
-    switched = m.player <> invalid and m.player.visible and prevUrl <> "" and prevUrl <> Str_Of(s.url)
+    switched = Player_IsOpen() and prevUrl <> "" and prevUrl <> Str_Of(s.url)
     m.ctx.isTs = false
     m.ctx.sourceIndex = index
     m.ctx.playingUrl = s.url
@@ -1213,7 +1290,7 @@ sub onProbeResult(event as object)
     if m.probeTask = invalid or not task.isSameNode(m.probeTask) then return
     m.probeTask = invalid
     s = m.ctx.playingStream
-    if s = invalid or not m.player.visible then return
+    if s = invalid or not Player_IsOpen() then return
     r = task.result
     src = s.url
     if r <> invalid and Bool_Of(r.failed, false)
@@ -1321,11 +1398,12 @@ sub onSubsWait()
     m.ctx.subsWaited = true
     if Bool_Of(m.ctx.waitingSubs, false)
         m.ctx.waitingSubs = false
-        if m.player.visible then launchAttempt()
+        if Player_IsOpen() then launchAttempt()
     end if
 end sub
 
 sub showPlayer(index as integer)
+    if Player_Ensure() = invalid then return
     Poster_Stop()
     metaLine = m.ctx.metaLine
     title = m.ctx.title
@@ -1378,10 +1456,10 @@ sub showPlayer(index as integer)
     video = m.playerVideo
     if m.player.visible then video.control = "stop"
     m.scrobbleState = ""
-    m.list.visible = false
+    if m.list <> invalid then m.list.visible = false
     m.player.visible = true
     m.player.active = true
-    if m.sheet.visible or m.top.dialog <> invalid
+    if (m.sheet <> invalid and m.sheet.visible) or m.top.dialog <> invalid
         focusCurrent()
     else
         m.player.setFocus(true)
@@ -1409,7 +1487,7 @@ sub Subs_FromPool()
         if Str_Of(s.url) = Str_Of(cur.url) and type(s.subtitles) = "roArray" and s.subtitles.Count() > 0
             cur.subtitles = s.subtitles
             m.ctx.playingStream = cur
-            if m.player.visible then m.player.extraSubs = currentExternalSubs()
+            if Player_IsOpen() then m.player.extraSubs = currentExternalSubs()
             return
         end if
     end for
@@ -1478,6 +1556,7 @@ function subtitleTracks() as object
 end function
 
 sub launchAttempt()
+    if m.player = invalid or m.playerVideo = invalid then return
     s = m.ctx.playingStream
     if s = invalid then return
     attempts = m.ctx.attempts
@@ -1655,17 +1734,20 @@ sub onPlayerEvent()
         Player_Event()
     catch e
         print "PLAYBACK ERROR "; Err_Text(e)
-        ev = m.player.event
-        if ev <> invalid and Str_Of(ev.type) = "close" and m.player.visible
+        ev = invalid
+        if m.player <> invalid then ev = m.player.event
+        if ev <> invalid and Str_Of(ev.type) = "close" and Player_IsOpen()
             m.player.active = false
             m.player.visible = false
+            Player_Unload()
             focusCurrent()
         end if
-        if not m.player.visible then showMessage(L("Error del reproductor"), Err_Text(e))
+        if not Player_IsOpen() then showMessage(L("Error del reproductor"), Err_Text(e))
     end try
 end sub
 
 sub Player_Event()
+    if m.player = invalid then return
     ev = m.player.event
     if ev = invalid then return
     kind = Str_Of(ev.type)
@@ -1799,8 +1881,9 @@ sub Player_Event()
             playNext(nxt)
         end if
     else if kind = "episodes" and ev.inPlayer = true and isSeries()
-        if m.details.extra = invalid or type(m.details.extra.seasons) <> "roArray" or m.details.extra.seasons.Count() = 0 then Details_Extra()
-        m.player.episodes = { seasons: m.details.extra.seasons, current: Str_Of(m.ctx.videoId) }
+        if m.player = invalid then return
+        if m.details <> invalid and (m.details.extra = invalid or type(m.details.extra.seasons) <> "roArray" or m.details.extra.seasons.Count() = 0) then Details_Extra()
+        if m.player <> invalid and m.details <> invalid and m.details.extra <> invalid then m.player.episodes = { seasons: m.details.extra.seasons, current: Str_Of(m.ctx.videoId) }
     else if kind = "pickEpisode"
         saveProgress()
         m.autoCount = 0
@@ -1830,6 +1913,7 @@ function Extras_AutoSkip() as object
 end function
 
 sub Extras_Start()
+    if m.player = invalid then return
     if Bool_Of(m.ctx.cloud, false)
         m.player.nextInfo = Cloud_NextInfo()
         m.player.segments = []
@@ -1898,7 +1982,7 @@ sub onExtrasResult(event as object)
         m.extrasTasks = kept
     end if
     if r = invalid or Str_Of(r.tag) <> Str_Of(m.extrasFor) or m.extrasData = invalid then return
-    live = m.player.visible
+    live = Player_IsOpen()
     if r.mode = "skip" and type(r.segments) = "roArray"
         m.extrasData.segments = r.segments
         m.extrasData.skipDone = true
@@ -1922,7 +2006,7 @@ sub Next_Auto()
         end if
         m.autoCount = ToInt(m.autoCount, 0) + 1
         if Bool_Of(St_Pref("stillWatching"), true) and m.autoCount >= ToInt(St_Pref("stillCount"), 3)
-            m.player.stillWatching = true
+            if m.player <> invalid then m.player.stillWatching = true
             return
         end if
         Cloud_Next()
@@ -1936,7 +2020,7 @@ sub Next_Auto()
     m.autoCount = ToInt(m.autoCount, 0) + 1
     limit = ToInt(St_Pref("stillCount"), 3)
     if Bool_Of(St_Pref("stillWatching"), true) and m.autoCount >= limit
-        m.player.stillWatching = true
+        if m.player <> invalid then m.player.stillWatching = true
         return
     end if
     saveProgress()
@@ -1972,7 +2056,7 @@ end sub
 
 sub onPlayerVideoState()
     m.lastAct = "onPlayerVideoState"
-    if not m.player.visible then return
+    if not Player_IsOpen() then return
     state = m.playerVideo.state
     if m.ctx.metrics <> invalid
         if state = "buffering" and ToInt(m.ctx.metrics["t3"], -1) < 0 then Metric_Mark("t3")
@@ -2002,7 +2086,6 @@ sub scrobble(action as string)
     integ = St_Integrations()
     if integ.traktToken = "" and integ.simklToken = "" and Str_Of(integ.mdbAccess) = "" and Str_Of(integ.mdbRefresh) = "" then return
     if m.ctx.imdb = "" then return
-    video = m.playerVideo
     progress = 0.0
     if Play_Dur() > 0 then progress = Play_Pos() * 100.0 / Play_Dur()
     task = CreateObject("roSGNode", "AccountTask")
@@ -2014,7 +2097,7 @@ end sub
 
 sub onPlayerPosition()
     m.lastAct = "onPlayerPosition"
-    if not m.player.visible then return
+    if not Player_IsOpen() then return
     current = Int(Play_Pos())
     if Abs(current - m.lastSaved) >= 10 then saveProgress_Periodic()
 end sub
@@ -2197,9 +2280,12 @@ sub fallbackFromReuse()
     m.ctx.decided = false
     m.ctx.streams = Streams_AudioOrder(m.ctx.pool)
     if m.ctx.auto.active
-        m.playerVideo.control = "stop"
-        m.player.active = false
-        m.player.visible = false
+        if m.playerVideo <> invalid then m.playerVideo.control = "stop"
+        if m.player <> invalid then
+            m.player.active = false
+            m.player.visible = false
+        end if
+        Player_Unload()
         showBusy(L("Buscando enlaces..."))
         if not m.ctx.loading
             tryAutoPick(true)
@@ -2247,9 +2333,11 @@ sub closePlayer_Run(save as boolean)
         print "CLOSE SAVE ERROR "; Err_Text(e)
     end try
     m.scrobbleState = ""
-    m.player.active = false
-    m.player.visible = false
-    m.player.loadStatus = ""
+    if m.player <> invalid
+        m.player.active = false
+        m.player.visible = false
+        m.player.loadStatus = ""
+    end if
     StopStreamTask()
     StopSubtitleTask()
     Pipe_Stop()
@@ -2262,19 +2350,23 @@ sub closePlayer_Run(save as boolean)
         m.ctx.nextAuto = false
     end if
     try
-        if m.detailsOpen then renderDetailButtons()
-        if m.streamsOpen
+        if m.detailsOpen and m.details <> invalid then renderDetailButtons()
+        if m.streamsOpen and m.streamsScreen <> invalid
             m.streamsScreen.fromStart = false
+            Player_Unload()
             focusCurrent()
         else if m.stack.Count() > 0
+            Player_Unload()
             renderMenu(m.stack.Peek().focus)
         else
+            Player_Unload()
             focusCurrent()
         end if
     catch e
         print "CLOSE FOCUS ERROR "; Err_Text(e)
         m.stack.Clear()
-        m.list.visible = false
+        if m.list <> invalid then m.list.visible = false
+        Player_Unload()
         focusCurrent()
     end try
 end sub
@@ -2299,7 +2391,7 @@ sub onTrailerFound(event as object)
     if m.trailerTask = invalid or not task.isSameNode(m.trailerTask) then return
     m.trailerTask = invalid
     r = task.result
-    if r = invalid or Str_Of(r.url) = "" or not m.detailsOpen or task.tag <> m.ctx.metaId then return
+    if r = invalid or Str_Of(r.url) = "" or not m.detailsOpen or m.details = invalid or task.tag <> m.ctx.metaId then return
     r.title = m.ctx.title
     m.ctx.trailer = r
     renderDetailButtons()
@@ -2312,6 +2404,7 @@ sub onTrailerFound(event as object)
 end sub
 
 sub openTrailer(t as object)
+    if m.details = invalid then return
     m.details.trailer = {}
     m.trailerOpen = true
     m.trailerPlayer.visible = true
@@ -2332,7 +2425,7 @@ end sub
 
 sub onStallTimer()
     m.lastAct = "onStallTimer"
-    if m.ctx = invalid or not m.player.visible or m.ctx.playingStream = invalid then return
+    if m.ctx = invalid or not Player_IsOpen() or m.ctx.playingStream = invalid then return
     video = m.playerVideo
     if video.position >= 1 then return
     state = video.state
@@ -2494,6 +2587,7 @@ function Switch_Name(attempt as object) as string
 end function
 
 sub Comment_Open(index as integer)
+    if m.details = invalid then return
     ex = m.details.extra
     if ex = invalid or type(ex.comments) <> "roArray" or index < 0 or index >= ex.comments.Count() then return
     c = ex.comments[index]
@@ -2604,12 +2698,14 @@ function Failover_Pick(streams as object, tried as object) as integer
 end function
 
 function Play_Pos() as float
+    if m.playerVideo = invalid then return 0.0
     here = m.playerVideo.position
     if m.player <> invalid and m.player.pipe then here = here + m.player.pipeBase
     return here
 end function
 
 function Play_Dur() as float
+    if m.playerVideo = invalid then return 0.0
     if m.player <> invalid and m.player.pipe and m.player.pipeDur > 0 then return m.player.pipeDur
     return m.playerVideo.duration
 end function
@@ -2653,7 +2749,7 @@ end sub
 sub onPipeReady(event as object)
     m.lastAct = "onPipeReady"
     task = event.getRoSGNode()
-    if m.pipeTask = invalid or not task.isSameNode(m.pipeTask) or m.ctx.playingStream = invalid or not m.player.visible then return
+    if m.pipeTask = invalid or not task.isSameNode(m.pipeTask) or m.ctx.playingStream = invalid or not Player_IsOpen() then return
     tracks = task.tracks
     if type(tracks) <> "roArray" then tracks = []
     pick = Pipe_PickAudio(tracks)
@@ -2675,7 +2771,7 @@ sub onPipeFailed(event as object)
     task = event.getRoSGNode()
     if m.pipeTask = invalid or not task.isSameNode(m.pipeTask) then return
     Pipe_Stop()
-    if m.ctx.playingStream = invalid or not m.player.visible then return
+    if m.ctx.playingStream = invalid or not Player_IsOpen() then return
     pending = m.ctx.pipeWait
     if type(pending) = "roAssociativeArray" and m.server <> invalid
         m.server.hls = { url: pending.src, size: pending.size, duration: Probe_Duration() }
@@ -2691,7 +2787,7 @@ sub onPipeLanded(event as object)
     task = event.getRoSGNode()
     if m.pipeTask = invalid or not task.isSameNode(m.pipeTask) then return
     at = event.getData()
-    if at >= 0 and m.player.pipe then m.player.pipeBase = at
+    if at >= 0 and m.player <> invalid and m.player.pipe then m.player.pipeBase = at
 end sub
 
 function Pipe_PickAudio(tracks as object) as integer

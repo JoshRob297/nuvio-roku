@@ -33,7 +33,7 @@ function Party_MediaKey(media as dynamic) as string
 end function
 
 function Party_PlayingKey() as string
-    if not m.player.visible or m.ctx = invalid then return ""
+    if not Player_IsOpen() or m.ctx = invalid then return ""
     return Party_Key(Str_Of(m.ctx.kind), Str_Of(m.ctx.metaId), m.ctx.epSeason, m.ctx.epEpisode)
 end function
 
@@ -88,7 +88,7 @@ function Party_Playback(paused as boolean, positionSec as float) as object
 end function
 
 sub Party_Create()
-    if not m.player.visible then return
+    if not Player_IsOpen() then return
     m.partyPending = "create"
     m.partyMySeq = 0
     paused = m.playerVideo.state = "paused"
@@ -207,16 +207,17 @@ sub onPartyState()
     end if
     Party_PanelRefresh()
     if Str_Of(m.partyLastStatus) = ""
-        if m.player.visible and (m.playerVideo.state = "playing" or m.playerVideo.state = "paused") then Party_Status("ready") else Party_Status("browsing")
+        if Player_IsOpen() and (m.playerVideo.state = "playing" or m.playerVideo.state = "paused") then Party_Status("ready") else Party_Status("browsing")
     end if
     Party_Follow()
 end sub
 
 sub Party_Indicator()
     if m.party = invalid
-        m.player.partyText = ""
+        if m.player <> invalid then m.player.partyText = ""
         return
     end if
+    if m.player = invalid then return
     text = "Watch Party · " + m.party.code + " · " + m.party.members.Count().ToStr()
     if m.party.members.Count() = 1 then text = text + L(" persona") else text = text + L(" personas")
     m.player.partyText = text
@@ -238,7 +239,7 @@ end sub
 
 sub Party_Open(media as object)
     key = Party_MediaKey(media)
-    if m.player.visible then closePlayer(true)
+    if Player_IsOpen() then closePlayer(true)
     m.partyFollowing = key
     m.partyIdle = ""
     if m.streamsOpen then closeStreams(false)
@@ -297,7 +298,7 @@ sub Party_PlayMedia()
 end sub
 
 sub Party_Sync()
-    if m.party = invalid or not m.player.visible then return
+    if m.party = invalid or not Player_IsOpen() then return
     pb = m.party.playback
     if type(pb) <> "roAssociativeArray" then return
     if Str_Of(pb.media_key) <> "" and Str_Of(pb.media_key) <> m.party.mediaKey then return
@@ -336,7 +337,7 @@ sub Party_Publish(paused as boolean, positionSec as float)
 end sub
 
 sub Party_OnPlaying()
-    if m.party = invalid then return
+    if m.party = invalid or m.playerVideo = invalid then return
     m.partyIdle = ""
     key = Party_PlayingKey()
     if key = m.party.mediaKey

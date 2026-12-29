@@ -14,7 +14,6 @@ sub init()
 end sub
 
 sub build()
-    m.global.setField("uiAct", "RecentSearches.build")
     m.list.removeChildrenIndex(m.list.getChildCount(), 0)
     m.rows = []
     items = m.top.items
@@ -59,7 +58,6 @@ sub build()
 end sub
 
 sub paint()
-    m.global.setField("uiAct", "RecentSearches.paint")
     focused = m.top.isInFocusChain()
     on = focused and m.rowIndex = -1
     if on
@@ -92,7 +90,6 @@ sub paint()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "RecentSearches.onKeyEvent")
     if not press then return false
     if m.global.hasField("activity") then m.global.activity = true
     if key = "up"
