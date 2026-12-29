@@ -1118,7 +1118,11 @@ sub Ex_SubSelect(track as string)
             m.subDelayMs = newDelay
             if newDelay <> oldDelay or oldDelay <> 0
                 m.top.event = { type: "subDelay", videoId: Str_Of(Ex_Info("videoId", "")), delayMs: newDelay, subKey: key }
-                Dbg_Log("sub delay reset key-change ms=" + newDelay.ToStr())
+                if newDelay <> oldDelay
+                    Dbg_Log("sub delay reset key-change ms=" + newDelay.ToStr())
+                else
+                    Dbg_Log("sub delay bind key ms=" + newDelay.ToStr())
+                end if
             end if
         end if
         m.subDirty = true
@@ -1148,7 +1152,7 @@ sub Ex_SubSelect(track as string)
 end sub
 
 sub Ex_CaptionMode(mode as string)
-    m.video.globalCaptionMode = mode
+    if m.video <> invalid then m.video.globalCaptionMode = mode
     di = CreateObject("roDeviceInfo")
     current = Str_Of(di.GetCaptionsMode())
     if current = mode then return
@@ -1195,14 +1199,14 @@ sub Ex_OnSubsLoaded(event as object)
         m.subUrl = ""
         Ex_SubFineTick(false)
         if errMsg = "invalid_subtitle"
-            m.subLayer.visible = false
+            if m.subLayer <> invalid then m.subLayer.visible = false
             Dbg_Log("sub load fail source=" + Str_Of(m.subPendingSource) + " error=invalid_subtitle ms=" + loadMs.ToStr() + " started=" + startedTxt + " posMs=" + posMs.ToStr())
             m.top.event = { type: "subError", message: L("El archivo de subtítulos no es válido o no está disponible.") }
             return
         end if
         Dbg_Log("sub load fail source=" + Str_Of(m.subPendingSource) + " fallback=embedded ms=" + loadMs.ToStr() + " started=" + startedTxt + " posMs=" + posMs.ToStr())
         m.nativeTrack = url
-        m.video.subtitleTrack = url
+        if m.video <> invalid then m.video.subtitleTrack = url
         Ex_CaptionMode("On")
         Ex_NativeCaptionApply()
         return
@@ -1211,7 +1215,7 @@ sub Ex_OnSubsLoaded(event as object)
     m.cueIndex = 0
     m.subDirty = true
     Dbg_Log("sub loaded source=" + Str_Of(m.subPendingSource) + " cues=" + cues.Count().ToStr() + " ms=" + loadMs.ToStr() + " started=" + startedTxt + " posMs=" + posMs.ToStr() + " delayMs=" + ToInt(m.subDelayMs, 0).ToStr())
-    Ex_Subs(settledPosition())
+    if m.video <> invalid then Ex_Subs(settledPosition())
 end sub
 
 function Ex_SubActive() as string
