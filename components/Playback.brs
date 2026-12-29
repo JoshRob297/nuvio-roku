@@ -1022,14 +1022,23 @@ sub onSubsLoaded(event as object)
     if m.ctx = invalid or Str_Of(task.tag) <> Str_Of(m.ctx.videoId) then return
     better = Str_Of(task.extra) <> ""
     if better and Str_Of(task.extra) <> Str_Of(m.ctx.subsExtra) then return
+    held = m.subtitleTask <> invalid and task.isSameNode(m.subtitleTask)
     if better or not Bool_Of(m.ctx.subsBetter, false)
         subs = task.subs
         if subs <> invalid and (subs.Count() > 0 or m.ctx.subs = invalid) then m.ctx.subs = subs
         if better then m.ctx.subsBetter = true
         if Player_IsOpen() then m.player.extraSubs = currentExternalSubs()
     end if
-    if m.subtitleTask = invalid or not task.isSameNode(m.subtitleTask) then return
+    if not held then return
     m.subtitleTask = invalid
+    late = "no"
+    if Player_IsOpen() and Bool_Of(m.ctx.subsWaited, false) then late = "si"
+    count = 0
+    subsNow = task.subs
+    if type(subsNow) = "roArray" then count = subsNow.Count()
+    extraFlag = "no"
+    if better then extraFlag = "si"
+    Dbg_Log("subs list " + Str_Of(m.ctx.kind) + " extra=" + extraFlag + " count=" + count.ToStr() + " late=" + late)
     if Bool_Of(m.ctx.waitingSubs, false)
         m.ctx.waitingSubs = false
         m.ctx.subsWaited = true
@@ -1420,6 +1429,8 @@ sub Subs_ForStream(s as object)
     if extra = "" or extra = Str_Of(m.ctx.subsExtra) or type(m.ctx.subsIds) <> "roArray" then return
     m.ctx.subsExtra = extra
     m.ctx.subsBetter = false
+    StopSubtitleTask()
+    Dbg_Log("subs reload extra=si host=" + Stream_Host(Str_Of(s.url)))
     task = CreateObject("roSGNode", "SubtitleTask")
     task.manifests = m.manifests
     task.kind = m.ctx.kind
@@ -1472,6 +1483,7 @@ sub showPlayer(index as integer)
         videoId: Str_Of(m.ctx.videoId)
         uiLang: Lang_UiCode()
         subDelayMs: St_SubDelay(Str_Of(m.ctx.videoId))
+        subDelayKey: St_SubDelayKey(Str_Of(m.ctx.videoId))
         pauseOverlay: Bool_Of(St_Pref("pauseOverlay"), true)
         clock: Bool_Of(St_Pref("clock"), true)
         resumeAt: ToInt(m.ctx.startAt, 0)
@@ -1885,7 +1897,7 @@ sub Player_Event()
     else if kind = "subDelay"
         vid = Str_Of(ev.videoId)
         if vid = "" and m.ctx <> invalid then vid = Str_Of(m.ctx.videoId)
-        St_SaveSubDelay(vid, ToInt(ev.delayMs, 0))
+        St_SaveSubDelay(vid, ToInt(ev.delayMs, 0), Str_Of(ev.subKey))
     else if kind = "subStyle"
         allowed = { subSize: true, subColor: true, subBg: true, subBold: true, subEdge: true, subOffset: true }
         prefKey = Str_Of(ev.key)

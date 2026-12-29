@@ -515,6 +515,7 @@ const suites = [
   { name: "test_playback_failover.brs", files: [...core, p("components/Streams.brs"), p("components/Playback.brs"), assertLib, mocks] },
   { name: "test_continue_cache.brs", files: [...corePure, p("components/Content.brs"), assertLib] },
   { name: "test_i18n_service.brs", files: [...core, p("components/Store.brs"), assertLib] },
+  { name: "test_subtitle_sync.brs", files: [...core, p("components/Store.brs"), p("components/views/PlayerExtras.brs"), assertLib] },
 ];
 
 function runSuite(suite) {
