@@ -33,9 +33,9 @@ Documento tecnico: `docs/PHASE5C_AUTOSYNC.md`
 
 ---
 
-## 3. Validacion ejecutada
+## 3. Validacion ejecutada (post-integracion)
 
-Comando: `unset NUVIO_CONFIG_FILE; npm run ci`
+Comando CI: `unset NUVIO_CONFIG_FILE; npm run ci`
 
 - `bsc --project bsconfig.json`: **0 errores**.
 - `npm run bs1140`: **0** `BS1140`, **0** otros errores.
@@ -46,12 +46,27 @@ Comando: `unset NUVIO_CONFIG_FILE; npm run ci`
   - Grafo de scripts: OK (`UtilApp`/`I18n`/`UtilPure`, 53 XML).
   - Fase 3A: 0 `<Video>` en XML, 0 `uiAct`, 0 `Flush()` fuera de `Store.brs`.
   - Fase 3B: `MainScene.xml` 16 scripts (<=16), particiones i18n completas.
-  - Empaquetado: **1,362,858 bytes (1.30 MiB)**, 374 archivos, limite 4 MiB; overlay dummy `Config.brs` OK; `components/Config.brs` en git intacto (478 bytes).
-- Suites `brs-node --no-sg`: **18 suites, 1,276 verificaciones**, 0 fallos:
-  - `test_subtitle_container.brs`: 87
+  - Empaquetado CI (repo dummy `Config.brs` 478 bytes): **1,363,387 bytes (1.30 MiB)**, 374 archivos, limite 4 MiB; `components/Config.brs` en git intacto.
+- Suites `brs-node --no-sg`: **18 suites, 1,288 verificaciones**, 0 fallos:
+  - `test_subtitle_container.brs`: 97 (+10 regresiones de integracion)
   - `test_subtitle_autosync.brs`: 52
-  - `test_subtitle_sync.brs`: 50
+  - `test_subtitle_sync.brs`: 52 (+2 regresiones de integracion)
   - resto de suites previas sin regresiones.
+
+### Integracion en `JoshRob297/nuvio-roku-integration`
+
+- **Merge base Fase 5C**: `b37886e1` (`Merge commit '0715d7d5' into JoshRob297/nuvio-roku-integration`, rango `d4389009..0715d7d5`, commits `ac476763`, `0c100788`, `0715d7d5`; sin commits de Fase 6B).
+- **Correcciones de integracion (`fix(integration)`)**:
+  1. **Overflow 32-bit en `Sub_CtxGet` (`components/core/SubtitleContainer.brs`)**: `ToInt(size - p0, 0)` desbordaba a negativo en archivos >=2 GiB (p.ej. MKV 1080p/4K de 2-4 GiB), fallando la primera lectura con `range_read_failed`. Corregido comparando `size - p0 < clen * 1&` en `LongInteger`; endurecidos topes `el.size` en `Sub_ParseMkv`/`Sub_MkvReadClusterBlocks` y acotado `stts` a `endOff - dataOff` (<=256 KiB) en `Sub_Mp4ParseTrak`.
+  2. **MKV `CuePoint` con multiples `CueTrackPositions` (`components/core/SubtitleContainer.brs`)**: `Sub_MkvCuePoints` sobrescribia `cp.track` con el ultimo `0xB7` de un mismo `0xBB` (comun en `mkvmerge`). Ahora emite una entrada por cada `CueTrackPositions`.
+  3. **Rechazo rapido de proxies locales (`components/core/SubtitleContainer.brs`)**: `Sub_UrlRejectReason` rechaza `127.0.0.1`/`localhost` (`hls_unsupported` para `/hlsp/`, `unsupported_stream` para el resto) sin tocar red.
+  4. **Cache en archivo acotado sin inflar `roRegistrySection` (`components/tasks/AutoSyncTask.brs`)**: migrado de `St_Get`/`St_Set` por clave unica (que consumia la cuota de 16 KiB del registro de Roku y ejecutaba `Flush()`) a archivo JSON unico `autosync_cache` via `St_ReadFile`/`St_WriteFile`, acotado a 120 entradas con poda TTL 30 dias y eviccion del mas antiguo. Coercion segura `Cdbl`/`As_Round` tras `ParseJson`, `scale` real en log de cache hit, limpieza de credenciales `user:pass@` en `AsTmp_Host`, `SetCertificatesFile` incondicional para redirecciones `http->https`, `RetainBodyOnError(false)` y respeto a `m.top.cancel` previo al inicio de `execute()`.
+  5. **Cancelacion viva en correlacion (`components/core/SubtitleAutoSync.brs`)**: `As_Abort()` revisa tambien `m.top.cancel` para cortar CPU al cambiar de pista o salir del reproductor.
+  6. **URL resuelta Debrid/redirecciones y UX de estado (`components/views/PlayerExtras.brs`)**: `Ex_StartAutoSync` prioriza `m.video.content.url` y `HttpHeaders` (necesario para fuentes Debrid resueltas por `ProbeTask` tras `showPlayer`, con fallback a `Ex_Info`), `Ex_OnAutoSync` marca `within_tolerance` como `aligned` en lugar de `unavailable`, y `Ex_AutoSyncText` redondea `scale` a 4 decimales (`x1.0427`).
+- **Paquete local para TV** (`NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local`, sin instalar):
+  - Ruta: `dist/nuvio-roku.zip`
+  - Tamano: **1,363,606 bytes (1.30 MiB)**, 374 archivos (overlay `Config.brs` 778 bytes)
+  - SHA-256: `c405be7c81a0e7e8011ec99fe140baef0d73fb903c7e744efd94f02f931130fe`
 
 ---
 

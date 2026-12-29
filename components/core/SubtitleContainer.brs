@@ -214,8 +214,8 @@ function Sub_CtxGet(ctx as object, off as longinteger, count as integer) as dyna
                 clen = ToInt(src.probeLen, 0)
                 if clen > win then clen = win
             end if
-            remainSize = ToInt(size - p0, 0)
-            if clen > remainSize then clen = remainSize
+            remainLong = size - p0
+            if remainLong < clen * 1& then clen = ToInt(remainLong, 0)
             if clen < 1 then return invalid
             bytes = Sub_Read(src, p0, clen)
             if bytes = invalid then return invalid
@@ -249,6 +249,10 @@ function Sub_UrlRejectReason(url as string) as string
     if Right(low, 4) = ".mpd" then return "dash_unsupported"
     if Right(low, 3) = ".ts" then return "unsupported_stream"
     if Right(low, 4) = ".m4s" then return "dash_unsupported"
+    if Instr(1, low, "://127.0.0.1") > 0 or Instr(1, low, "://localhost") > 0
+        if Instr(1, low, "/hlsp/") > 0 then return "hls_unsupported"
+        return "unsupported_stream"
+    end if
     return ""
 end function
 
@@ -619,7 +623,8 @@ function Sub_MkvCuePoints(buf as dynamic, start as integer, count as integer) as
         if not el.unknown then endPos = ToInt(el.dataOff + el.size, 0)
         if endPos > limit or endPos < ToInt(el.dataOff, 0) then exit while
         if el.id = &hBB
-            cp = { time: 0&, track: 0, clusterPos: -1&, relPos: 0&, hasPos: false }
+            cpTime = 0&
+            positions = []
             spos = ToInt(el.dataOff, 0)
             while spos < endPos
                 ch = Sub_EbmlHeader(buf, spos, endPos)
@@ -628,8 +633,9 @@ function Sub_MkvCuePoints(buf as dynamic, start as integer, count as integer) as
                 if not ch.unknown then chEnd = ToInt(ch.dataOff + ch.size, 0)
                 if chEnd > endPos or chEnd < ToInt(ch.dataOff, 0) then exit while
                 if ch.id = &hB3
-                    cp.time = Sub_EbmlUint(buf, ToInt(ch.dataOff, 0), ToInt(ch.size, 0))
+                    cpTime = Sub_EbmlUint(buf, ToInt(ch.dataOff, 0), ToInt(ch.size, 0))
                 else if ch.id = &hB7
+                    posEntry = { track: 0, clusterPos: -1&, relPos: 0&, hasPos: false }
                     p2 = ToInt(ch.dataOff, 0)
                     pEnd = chEnd
                     while p2 < pEnd
@@ -638,18 +644,21 @@ function Sub_MkvCuePoints(buf as dynamic, start as integer, count as integer) as
                         e2 = pEnd
                         if not c2.unknown then e2 = ToInt(c2.dataOff + c2.size, 0)
                         if e2 > pEnd or e2 < ToInt(c2.dataOff, 0) then exit while
-                        if c2.id = &hF7 then cp.track = ToInt(Sub_EbmlUint(buf, ToInt(c2.dataOff, 0), ToInt(c2.size, 0)), 0)
+                        if c2.id = &hF7 then posEntry.track = ToInt(Sub_EbmlUint(buf, ToInt(c2.dataOff, 0), ToInt(c2.size, 0)), 0)
                         if c2.id = &hF1
-                            cp.clusterPos = Sub_EbmlUint(buf, ToInt(c2.dataOff, 0), ToInt(c2.size, 0))
-                            cp.hasPos = true
+                            posEntry.clusterPos = Sub_EbmlUint(buf, ToInt(c2.dataOff, 0), ToInt(c2.size, 0))
+                            posEntry.hasPos = true
                         end if
-                        if c2.id = &hF0 then cp.relPos = Sub_EbmlUint(buf, ToInt(c2.dataOff, 0), ToInt(c2.size, 0))
+                        if c2.id = &hF0 then posEntry.relPos = Sub_EbmlUint(buf, ToInt(c2.dataOff, 0), ToInt(c2.size, 0))
                         p2 = e2
                     end while
+                    if posEntry.hasPos and posEntry.track > 0 then positions.Push(posEntry)
                 end if
                 spos = chEnd
             end while
-            if cp.hasPos and cp.track > 0 then out.Push(cp)
+            for each pe in positions
+                out.Push({ time: cpTime, track: pe.track, clusterPos: pe.clusterPos, relPos: pe.relPos, hasPos: true })
+            end for
         end if
         p0 = endPos
     end while
@@ -839,8 +848,8 @@ function Sub_MkvReadClusterBlocks(buf as dynamic, clusterStart as integer, count
     limit = bufLimit
     if not el.unknown
         if el.size > 0&
-            limit = clusterStart + el.headerLen + ToInt(el.size, 0)
-            if limit > bufLimit then limit = bufLimit
+            maxSpan = (bufLimit - clusterStart - el.headerLen) * 1&
+            if el.size < maxSpan then limit = clusterStart + el.headerLen + ToInt(el.size, 0)
         end if
     end if
     clusterTime = 0&
@@ -962,26 +971,26 @@ function Sub_ParseMkv(src as object, ctx as object) as object
         elEnd = absData + el.size
         if elEnd > segEnd then elEnd = segEnd
         if el.id = &h114D9B74
-            cnt = ToInt(el.size, 0)
-            if cnt > 131072 then cnt = 131072
+            cnt = 131072
+            if el.size < 131072& then cnt = ToInt(el.size, 0)
             content = Sub_CtxGet(ctx, absData, cnt)
             if content <> invalid then Sub_MkvSeekHead(content, 0, content.Count(), seek)
         else if el.id = &h1549A966
-            cnt = ToInt(el.size, 0)
-            if cnt > 65536 then cnt = 65536
+            cnt = 65536
+            if el.size < 65536& then cnt = ToInt(el.size, 0)
             content = Sub_CtxGet(ctx, absData, cnt)
             if content <> invalid
                 inf = Sub_MkvInfo(content, 0, content.Count())
                 tsScale = inf.tsScale
             end if
         else if el.id = &h1654AE6B
-            cnt = ToInt(el.size, 0)
-            if cnt > 262144 then cnt = 262144
+            cnt = 262144
+            if el.size < 262144& then cnt = ToInt(el.size, 0)
             content = Sub_CtxGet(ctx, absData, cnt)
             if content <> invalid then tracks = Sub_MkvTracks(content, 0, content.Count())
         else if el.id = &h1C53BB6B
-            cnt = ToInt(el.size, 0)
-            if cnt > 262144 then cnt = 262144
+            cnt = 262144
+            if el.size < 262144& then cnt = ToInt(el.size, 0)
             content = Sub_CtxGet(ctx, absData, cnt)
             if content <> invalid then cuePoints = Sub_MkvCuePoints(content, 0, content.Count())
         else if el.id = &h1F43B675
@@ -1002,8 +1011,8 @@ function Sub_ParseMkv(src as object, ctx as object) as object
         if hdr <> invalid
             el = Sub_EbmlHeader(hdr, 0, hdr.Count())
             if el.ok and el.id = &h1654AE6B and not el.unknown
-                cnt = ToInt(el.size, 0)
-                if cnt > 262144 then cnt = 262144
+                cnt = 262144
+                if el.size < 262144& then cnt = ToInt(el.size, 0)
                 content = Sub_CtxGet(ctx, abs + el.headerLen, cnt)
                 if content <> invalid then tracks = Sub_MkvTracks(content, 0, content.Count())
             end if
@@ -1051,8 +1060,8 @@ function Sub_ParseMkv(src as object, ctx as object) as object
         if hdr <> invalid
             el = Sub_EbmlHeader(hdr, 0, hdr.Count())
             if el.ok and el.id = &h1C53BB6B and not el.unknown
-                cnt = ToInt(el.size, 0)
-                if cnt > 262144 then cnt = 262144
+                cnt = 262144
+                if el.size < 262144& then cnt = ToInt(el.size, 0)
                 content = Sub_CtxGet(ctx, posCues + el.headerLen, cnt)
                 if content <> invalid then cuePoints = Sub_MkvCuePoints(content, 0, content.Count())
             end if
@@ -1357,7 +1366,10 @@ function Sub_Mp4ParseTrak(ctx as object, trak as object, mdhdOut as object) as o
         return res
     end if
     stts = byType.stts
-    sttsBuf = Sub_CtxGet(ctx, stts.dataOff, ToInt(stts.size, 0))
+    sttsLenLong = stts.endOff - stts.dataOff
+    sttsLen = 262144
+    if sttsLenLong < 262144& then sttsLen = ToInt(sttsLenLong, 0)
+    sttsBuf = Sub_CtxGet(ctx, stts.dataOff, sttsLen)
     if sttsBuf = invalid or sttsBuf.Count() < 8
         res.reason = "mp4_tables_missing"
         return res
