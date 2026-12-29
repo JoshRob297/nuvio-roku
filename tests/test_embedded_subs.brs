@@ -131,7 +131,7 @@ function ES_WrapMkv(segContent as object) as object
     return ES_Cat([ebmlEl, segEl])
 end function
 
-' MKV con Cues de subtitulo + CueRelativePosition (2 cues en un cluster, UTF-8 multilinea).
+' MKV con Cues de subtitulo + CueRelativePosition RFC 9559 (relativo a datos del Cluster; 2 cues, UTF-8 multilinea).
 function ES_MkvCuesRel(codec as string, payload1 as object, payload2 as object) as object
     h = ES_MkvHeader(codec, "spa", false)
     tcEl = ES_UintEl(&hE7, 0)
@@ -139,8 +139,7 @@ function ES_MkvCuesRel(codec as string, payload1 as object, payload2 as object) 
     b2 = ES_El(&hA3, ES_Block(2, 3000, payload2))
     cContent = ES_Cat([tcEl, b1, b2])
     clusterEl = ES_El(&h1F43B675, cContent)
-    hdrLen = clusterEl.Count() - cContent.Count()
-    rel1 = hdrLen + tcEl.Count()
+    rel1 = tcEl.Count()
     rel2 = rel1 + b1.Count()
     pos1 = h.prefix.Count()
     cp1 = ES_El(&hBB, ES_Cat([
@@ -277,20 +276,28 @@ sub main()
     check("budget low bytes", Emb_BudgetFor("low").maxBytes <= 1572864&, true)
     check("budget max cues", Emb_BudgetFor("high").maxCues, 3000)
 
-    ' ---- MKV UTF8 multilinea/UTF-8 con Cues + relPos ----
-    utf = ES_MkvCuesRel("S_TEXT/UTF8", ES_Utf8Bytes(), ES_Bin("Adios"))
+    ' ---- MKV UTF8 multilinea/UTF-8 con Cues + relPos (RFC 9559) ----
+    bomUtf = CreateObject("roByteArray")
+    bomUtf.Push(239)
+    bomUtf.Push(187)
+    bomUtf.Push(191)
+    utfBody = ES_Utf8Bytes()
+    for i = 0 to utfBody.Count() - 1
+        bomUtf.Push(utfBody[i])
+    end for
+    utf = ES_MkvCuesRel("S_TEXT/UTF8", bomUtf, ES_Bin("Adios"))
     r = Emb_Extract(ES_Src(utf, "https://cdn.example/video.mkv"))
     check("mkv utf8 ok", r.ok, true)
     check("mkv utf8 cues", r.cues.Count(), 2)
     check("mkv utf8 s0", r.cues[0].s, 1.0)
     check("mkv utf8 e0 next", r.cues[0].e, 3.0)
     check("mkv utf8 multilinea", Instr(1, r.cues[0].t, "Hola" + chr(10) + "Mundo") > 0, true)
-    check("mkv utf8 bytes crudos", Instr(1, r.cues[0].t, Chr(195) + Chr(177)) > 0, true)
+    check("mkv utf8 decodifica n con tilde", r.cues[0].t, "Hola" + chr(10) + "Mundo " + Chr(241))
     check("mkv utf8 s1", r.cues[1].s, 3.0)
     check("mkv utf8 e1 last", r.cues[1].e, 5.0)
     check("mkv utf8 codec", r.info.codec, "S_TEXT/UTF8")
     check("mkv utf8 source", r.info.source, "cues")
-    check("mkv utf8 stats req", r.stats.requests <= 16, true)
+    check("mkv utf8 stats req reutiliza cache", r.stats.requests, 1)
 
     ' ---- MKV fallback a clusters con BlockDuration ----
     cl = ES_MkvClusters("S_TEXT/UTF8", ES_Bin("Uno"), ES_Bin("Dos"), ES_Bin("Tres"))
@@ -307,7 +314,7 @@ sub main()
     check("mkv clusters e2 last", r2.cues[2].e, 11.0)
     check("mkv clusters source", r2.info.source, "clusters")
 
-    ' ---- MKV ASS con tags/\N/\h y tiempos del payload ----
+    ' ---- MKV ASS con tags/\N/\h y tiempos del payload (Dialogue:) ----
     assPayload = ES_Bin("Dialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,{\an8}Hola\Nmundo\hfin, con coma")
     ass = ES_MkvClusters("S_TEXT/ASS", assPayload, ES_Bin("Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,Segunda"), ES_Bin("Dialogue: 0,0:00:09.00,0:00:10.00,Default,,0,0,0,,Tercera"))
     r3 = Emb_Extract(ES_Src(ass, "https://cdn.example/ass.mkv"))
@@ -316,6 +323,18 @@ sub main()
     check("mkv ass s", r3.cues[0].s, 1.0)
     check("mkv ass e", r3.cues[0].e, 3.5)
     check("mkv ass texto limpio", r3.cues[0].t, "Hola" + chr(10) + "mundo fin, con coma")
+
+    ' ---- MKV ASS formato nativo Matroska (ReadOrder,Layer,...,Text sin Dialogue:) ----
+    assNative1 = ES_Bin("12,0,Default,,0,0,0,,{\an8}Primera\Nlinea, nativa")
+    assNative2 = ES_Bin("13,0,Default,,0,0,0,,Segunda")
+    assNative3 = ES_Bin("14,0,Default,,0,0,0,,Tercera")
+    assNat = ES_MkvClusters("S_TEXT/ASS", assNative1, assNative2, assNative3)
+    r3n = Emb_Extract(ES_Src(assNat, "https://cdn.example/ass_native.mkv"))
+    check("mkv ass nativo ok", r3n.ok, true)
+    check("mkv ass nativo cues", r3n.cues.Count(), 3)
+    check("mkv ass nativo s0", r3n.cues[0].s, 1.0)
+    check("mkv ass nativo e1 duracion bloque", r3n.cues[1].e, 7.5)
+    check("mkv ass nativo texto limpio", r3n.cues[0].t, "Primera" + chr(10) + "linea, nativa")
 
     ' ---- MKV WebVTT con timing en payload ----
     vttPayload = ES_Bin("00:00:04.000 --> 00:00:06.500" + chr(10) + "<v Speaker>Linea uno</v>" + chr(10) + "Linea dos")
@@ -358,7 +377,12 @@ sub main()
     check("mkv prefLang spa ok", Emb_Extract(srcPref).ok, true)
 
     ' ---- Presupuesto / cancelacion en MKV ----
-    srcBudget = ES_Src(utf, "https://cdn.example/budget.mkv")
+    hBig = ES_MkvHeader("S_TEXT/UTF8", "spa", false)
+    padEl = ES_El(&hEC, ES_Zero(320))
+    cBig = ES_El(&h1F43B675, ES_Cat([ES_UintEl(&hE7, 1000), ES_El(&hA3, ES_Block(2, 0, ES_Bin("Lejos")))]))
+    bigMkv = ES_WrapMkv(ES_Cat([hBig.prefix, padEl, cBig]))
+    srcBudget = ES_Src(bigMkv, "https://cdn.example/budget.mkv")
+    srcBudget.win = 256
     srcBudget.maxReq = 1
     rB = Emb_Extract(srcBudget)
     check("mkv presupuesto req", rB.ok, false)

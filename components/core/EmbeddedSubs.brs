@@ -102,14 +102,17 @@ function Emb_ParseAssText(text as string) as string
     return Emb_CleanMultiline(out)
 end function
 
-' Decodifica bytes de texto conservando UTF-8 crudo (BrightScript Chr es byte en roString).
+' Decodifica bytes UTF-8 de texto via roByteArray.ToAsciiString() (en Roku y brs-node interpreta UTF-8).
 function Emb_DecodeText(buf as dynamic, start as integer, count as integer) as string
-    out = ""
     n = Sub_BufLen(buf)
     if count <= 0 or start < 0 or start >= n then return ""
     last = start + count - 1
     if last >= n then last = n - 1
     i = start
+    if i + 2 <= last and Sub_ByteAt(buf, i) = 239 and Sub_ByteAt(buf, i + 1) = 187 and Sub_ByteAt(buf, i + 2) = 191
+        i = i + 3
+    end if
+    ba = CreateObject("roByteArray")
     while i <= last
         v = Sub_ByteAt(buf, i)
         if v < 0 then exit while
@@ -117,16 +120,15 @@ function Emb_DecodeText(buf as dynamic, start as integer, count as integer) as s
             if i + 1 <= last and Sub_ByteAt(buf, i + 1) = 10
                 ' CRLF: se ignora CR y se conserva LF
             else
-                out = out + chr(10)
+                ba.Push(10)
             end if
         else if v >= 32 or v = 10 or v = 9
-            out = out + Chr(v)
+            ba.Push(v)
         end if
         i = i + 1
     end while
-    bom = Chr(239) + Chr(187) + Chr(191)
-    if Left(out, 3) = bom then out = Mid(out, 4)
-    return out
+    if ba.Count() = 0 then return ""
+    return ba.ToAsciiString()
 end function
 
 function Emb_CleanPlain(text as string) as string
@@ -201,30 +203,45 @@ end function
 
 function Emb_ParseAssPayload(raw as string, startMs as longinteger, durMs as longinteger) as object
     trimmed = raw.Trim()
+    if trimmed = "" then return invalid
     low = LCase(trimmed)
     idx = Instr(1, low, "dialogue:")
-    if idx <= 0 then return invalid
-    trimmed = Mid(trimmed, idx)
-    body = Mid(trimmed, 10).Trim()
-    parts = body.Split(",")
-    if parts.Count() < 10 then return invalid
-    s = Sub_ParseTimeText(parts[1])
-    e = Sub_ParseTimeText(parts[2])
+    if idx > 0
+        trimmed = Mid(trimmed, idx)
+        body = Mid(trimmed, 10).Trim()
+        parts = body.Split(",")
+        if parts.Count() < 10 then return invalid
+        s = Sub_ParseTimeText(parts[1])
+        e = Sub_ParseTimeText(parts[2])
+        txtParts = []
+        for i = 9 to parts.Count() - 1
+            txtParts.Push(parts[i])
+        end for
+        text = Emb_ParseAssText(txtParts.Join(","))
+        if text = "" then return invalid
+        t0 = startMs
+        t1 = 0&
+        if s >= 0& and e > s
+            t0 = s
+            t1 = e
+        else if durMs > 0
+            t1 = startMs + durMs
+        end if
+        return { startMs: t0, endMs: t1, text: text }
+    end if
+    ' Formato nativo Matroska S_TEXT/ASS y S_TEXT/SSA:
+    ' ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text (9 campos, tiempos en el bloque).
+    parts = trimmed.Split(",")
+    if parts.Count() < 9 then return invalid
     txtParts = []
-    for i = 9 to parts.Count() - 1
+    for i = 8 to parts.Count() - 1
         txtParts.Push(parts[i])
     end for
     text = Emb_ParseAssText(txtParts.Join(","))
     if text = "" then return invalid
-    t0 = startMs
     t1 = 0&
-    if s >= 0& and e > s
-        t0 = s
-        t1 = e
-    else if durMs > 0
-        t1 = startMs + durMs
-    end if
-    return { startMs: t0, endMs: t1, text: text }
+    if durMs > 0 then t1 = startMs + durMs
+    return { startMs: startMs, endMs: t1, text: text }
 end function
 
 function Emb_ParsePayload(codec as string, raw as string, startMs as longinteger, durMs as longinteger) as object
@@ -298,7 +315,7 @@ end function
 ' ---------- MKV / WebM ----------
 
 function Emb_MkvLoadStructure(src as object, ctx as object) as object
-    res = { ok: false, reason: "", segData: 0&, segEnd: 0&, seek: {}, tracks: [], tsScale: 1000000&, cuePoints: [] }
+    res = { ok: false, reason: "", segData: 0&, segEnd: 0&, seek: {}, tracks: [], tsScale: 1000000&, cuePoints: [], cuesTruncated: false }
     head = Sub_CtxGet(ctx, 0&, 16)
     if head = invalid then
         res.reason = "range_read_failed"
@@ -367,9 +384,13 @@ function Emb_MkvLoadStructure(src as object, ctx as object) as object
             if content <> invalid then tracks = Sub_MkvTracks(content, 0, content.Count())
         else if el.id = &h1C53BB6B
             cnt = 262144
-            if el.size < 262144& then cnt = ToInt(el.size, 0)
-            content = Sub_CtxGet(ctx, absData, cnt)
-            if content <> invalid then cuePoints = Sub_MkvCuePoints(content, 0, content.Count())
+            if el.size > 262144&
+                res.cuesTruncated = true
+            else
+                cnt = ToInt(el.size, 0)
+                content = Sub_CtxGet(ctx, absData, cnt)
+                if content <> invalid then cuePoints = Sub_MkvCuePoints(content, 0, content.Count())
+            end if
         end if
         if elEnd <= p0 then exit while
         p0 = elEnd
@@ -414,10 +435,13 @@ function Emb_MkvLoadStructure(src as object, ctx as object) as object
             if hdr <> invalid
                 el = Sub_EbmlHeader(hdr, 0, hdr.Count())
                 if el.ok and el.id = &h1C53BB6B and not el.unknown
-                    cnt = 262144
-                    if el.size < 262144& then cnt = ToInt(el.size, 0)
-                    content = Sub_CtxGet(ctx, posCues + el.headerLen, cnt)
-                    if content <> invalid then cuePoints = Sub_MkvCuePoints(content, 0, content.Count())
+                    if el.size > 262144&
+                        res.cuesTruncated = true
+                    else
+                        cnt = ToInt(el.size, 0)
+                        content = Sub_CtxGet(ctx, posCues + el.headerLen, cnt)
+                        if content <> invalid then cuePoints = Sub_MkvCuePoints(content, 0, content.Count())
+                    end if
                 end if
             end if
         end if
@@ -670,15 +694,19 @@ function Emb_MkvClusterCues(buf as dynamic, count as integer, tsScale as longint
 end function
 
 function Emb_ReadCached(src as object, ctx as object, abs as longinteger, count as integer) as dynamic
+    if src = invalid or count <= 0 or abs < 0& or abs >= src.size then return invalid
+    want = count
+    if abs + want * 1& > src.size then want = ToInt(src.size - abs, 0)
+    if want <= 0 then return invalid
     chunk = Sub_CtxChunkAt(ctx, abs)
     if chunk <> invalid
         clen = chunk.bytes.Count()
         rel = ToInt(abs - chunk.start, 0)
-        if rel >= 0 and rel + count <= clen
-            return Sub_Slice(chunk.bytes, rel, count)
+        if rel >= 0 and rel + want <= clen
+            return Sub_Slice(chunk.bytes, rel, want)
         end if
     end if
-    buf = Sub_Read(src, abs, count)
+    buf = Sub_Read(src, abs, want)
     if buf = invalid then return invalid
     if ctx.chunks.Count() >= 20 then ctx.chunks.Shift()
     ctx.chunks.Push({ start: abs, bytes: buf })
@@ -719,6 +747,10 @@ function Emb_ExtractMkv(src as object, ctx as object, budget as object) as objec
         out.reason = Str_Of(st.reason)
         return out
     end if
+    if Bool_Of(st.cuesTruncated, false)
+        out.reason = "too_large"
+        return out
+    end if
     pick = Emb_MkvPickTrack(st.tracks, src)
     if not Bool_Of(pick.ok, false)
         out.reason = Str_Of(pick.reason)
@@ -742,14 +774,27 @@ function Emb_ExtractMkv(src as object, ctx as object, budget as object) as objec
             return out
         end if
         clusterCache = {}
+        clusterHdrLens = {}
         seenClusters = {}
         for each cp in subCps
             if Bool_Of(src.cancelled, false) then exit for
             if Str_Of(src.err) <> "" then exit for
             absCue = cp.time * scaleMs
             if cp.hasPos and cp.relPos > 0&
-                abs = segData + cp.clusterPos + cp.relPos
-                buf = Sub_Read(src, abs, ToInt(budget.cueRead, 8192))
+                ck = cp.clusterPos.ToStr()
+                hdrLen = 0
+                if clusterHdrLens.DoesExist(ck)
+                    hdrLen = ToInt(clusterHdrLens[ck], 0)
+                else
+                    chdr = Sub_CtxGet(ctx, segData + cp.clusterPos, 16)
+                    if chdr <> invalid
+                        cel = Sub_EbmlHeader(chdr, 0, chdr.Count())
+                        if cel.ok and cel.id = &h1F43B675 then hdrLen = cel.headerLen
+                    end if
+                    clusterHdrLens[ck] = hdrLen
+                end if
+                abs = segData + cp.clusterPos + hdrLen * 1& + cp.relPos
+                buf = Emb_ReadCached(src, ctx, abs, ToInt(budget.cueRead, 8192))
                 if buf = invalid then
                     missing = missing + 1
                     exit for

@@ -113,7 +113,7 @@ sub Ex_Reset()
     m.embForTrack = ""
     m.embForStream = ""
     m.embLoadStarted = invalid
-    m.ownRenderOn = true
+    m.ownRenderOn = false
     Ex_StopChapters()
     m.chapters = []
     m.apiSegments = []
@@ -181,7 +181,7 @@ sub Ex_OnInfo()
     end if
     m.subStyleLocal = localStyle
     m.autoSyncOn = Bool_Of(Ex_Info("autoSyncSubs", true), true)
-    m.ownRenderOn = Bool_Of(Ex_Info("embeddedOwnRender", true), true)
+    m.ownRenderOn = Bool_Of(Ex_Info("embeddedOwnRender", false), false)
     m.isMovie = not Bool_Of(Ex_Info("isSeries", false), false)
     m.statsBox.visible = Bool_Of(Ex_Info("stats", false), false)
     m.exTimer.control = "start"
@@ -1015,7 +1015,7 @@ sub Ex_SetEmbeddedOwnRender(on as boolean)
             end if
         end if
     end if
-    if Bool_Of(m.subBarOn, false) then Ex_SubSyncPaint()
+    if Bool_Of(m.subBarOn, false) then Ex_SubSyncOpen()
 end sub
 
 sub Ex_SubFineTick(on as boolean)
@@ -1656,11 +1656,16 @@ sub Ex_SubSelect(track as string)
         return
     end if
     ' Pista integrada (Roku): evaluar render propio con ajuste o nativo.
+    if Str_Of(m.embTrack) = track
+        if (Str_Of(m.embMode) = "own" and m.cues.Count() > 0) or (Str_Of(m.embMode) = "loading" and m.embTask <> invalid)
+            return
+        end if
+    end if
     Ex_StopEmbedded()
     Ex_StopAutoSync()
     meta = Ex_EmbeddedMeta(track)
     sinfo = Ex_StreamInfo()
-    ownOn = Bool_Of(m.ownRenderOn, true)
+    ownOn = Bool_Of(m.ownRenderOn, false)
     if Bool_Of(m.top.pipe, false) or Bool_Of(m.top.tsSource, false)
         pol = { mode: "native", reason: "unsupported_stream" }
     else
@@ -1829,7 +1834,7 @@ sub Ex_OnEmbedded(event as object)
         Ex_NativeCaptionApply()
         Dbg_Log("emb sub fallback track=" + Sub_UrlKey(track) + " reason=" + reason + " ms=" + loadMs.ToStr())
     end if
-    if Bool_Of(m.subBarOn, false) then Ex_SubSyncPaint()
+    if Bool_Of(m.subBarOn, false) then Ex_SubSyncOpen()
 end sub
 
 sub Ex_OnSubsLoaded(event as object)

@@ -94,7 +94,7 @@ sub main()
     check("delay embebido cambia pista reinicia", Ex_DelayForTrack(500, "e0", "e1"), 0)
 
     ' ---- Defaults Store y limpieza de estado ----
-    check("default embeddedOwnRender", St_PlayerDefaults().embeddedOwnRender, true)
+    check("default embeddedOwnRender opt-in false", St_PlayerDefaults().embeddedOwnRender, false)
     m.video = { notificationInterval: 0.25 }
     m.top = { extraSubs: [] }
     m.subLayer = invalid

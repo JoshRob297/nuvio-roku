@@ -43,8 +43,8 @@ Integracion:
 - `components/views/PlayerExtras.brs`: deteccion de pista integrada, lanzamiento/cancelacion de Task, cambio a render propio, fallback nativo, insignia/nota en panel, restauracion de nativo.
 - `components/views/PlayerScreen.brs`: `onUnmount` detiene tambien la Task embebida.
 - `components/Playback.brs`: `info.embeddedOwnRender` (preferencia por perfil).
-- `components/Store.brs`: default `embeddedOwnRender: true`.
-- `components/Settings.brs`: toggle en Ajustes > Subtitulos ("Subtitulos integrados con ajuste (experimental)").
+- `components/Store.brs`: default `embeddedOwnRender: false` (opt-in experimental; ajustado en integracion).
+- `components/Settings.brs`: toggle en Ajustes > Subtitulos ("Subtitulos integrados con ajuste (experimental)", default `false`).
 - `locale/*.json` (11) y `assets/i18n_partitions.json`: 4 claves nuevas (2 en `PlayerScreen`, 2 de ajustes en `MainScene` que no tiene particion propia).
 
 ---
@@ -54,11 +54,11 @@ Integracion:
 ### 2.1 MKV / WebM (`Emb_ExtractMkv`)
 - Lee `EBML`, `Segment`, `SeekHead`, `Info` (`TimestampScale`), `Tracks` (`TrackNumber`, `TrackType`, `CodecID`, `Language`/`LanguageIETF`) y `Cues` por rangos, igual que `SubtitleContainer.brs`.
 - Pistas de texto aceptadas:
-  - `S_TEXT/UTF8`: payload plano (se conservan saltos de linea y bytes UTF-8 crudos); si el payload trae bloque SRT con `-->` se respetan sus tiempos.
-  - `S_TEXT/ASS`/`S_TEXT/SSA`: campo `Dialogue: layer,start,end,style,name,marginL,marginR,marginV,effect,text`; tiempos `H:MM:SS.cc`; se eliminan `{...}`, `\N`/`\n` -> salto de linea, `\h` -> espacio.
+  - `S_TEXT/UTF8`: payload plano decodificado como UTF-8 real via `roByteArray.ToAsciiString()` (con strip de BOM a nivel de bytes y saltos de linea preservados); si el payload trae bloque SRT con `-->` se respetan sus tiempos.
+  - `S_TEXT/ASS`/`S_TEXT/SSA`: soporta tanto el formato nativo de bloques Matroska (`ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text`, 9 campos con tiempos del bloque/BlockDuration) como `Dialogue: layer,start,end,style,name,marginL,marginR,marginV,effect,text` (10 campos con tiempos `H:MM:SS.cc`); se eliminan `{...}`, `\N`/`\n` -> salto de linea, `\h` -> espacio.
   - `S_TEXT/WEBVTT`: bloque `a --> b` + lineas de texto; se limpian tags `<...>` y entidades basicas.
   - `S_TEXT/USF`/`S_TEXT/TTML` se rechazan como `unsupported_codec` (no se renderizan parcialmente).
-- Timestamps: `Cues` de la pista (con `CueRelativePosition` se lee el bloque puntual; sin `CueRelativePosition` se lee el cluster acotado) o fallback acotado a clusters/bloques (`SimpleBlock`, `BlockGroup` + `BlockDuration`). Duracion: `BlockDuration` si existe; si no, siguiente cue con tope 4000 ms (ultimo 2000 ms).
+- Timestamps: `Cues` de la pista (con `CueRelativePosition` RFC 9559 relativo al inicio de datos del Cluster y lectura cacheada por ventana `Emb_ReadCached`; sin `CueRelativePosition` se lee el cluster acotado; si `Cues` excede 256 KiB se rechaza como `too_large` para no aplicar cues parciales) o fallback acotado a clusters/bloques (`SimpleBlock`, `BlockGroup` + `BlockDuration`). Duracion: `BlockDuration` si existe; si no, siguiente cue con tope 4000 ms (ultimo 2000 ms).
 - Rechazos: `S_HDMV/PGS`, `S_HDMV/TEXTST`, `S_VOBSUB`, `S_VOBSUB/ZLIB`, `S_DVBSUB`, `S_IMAGE/BMP` -> `bitmap`; sin pistas de subtitulo -> `no_text_track`.
 
 ### 2.2 MP4 / MOV progresivo (`Emb_ExtractMp4`)
@@ -142,7 +142,7 @@ Sin URLs completas ni tokens (solo host/claves internas).
 
 ## 6. Checklist de prueba en TV (JVC SI32RF 720p, Roku OS 16.0.4)
 
-Con telnet `:8085` abierto para ver `emb sub ...` / `sub ...`:
+Con telnet `:8085` abierto para ver `emb sub ...` / `sub ...`. **Nota:** el toggle `Subtitulos integrados con ajuste (experimental)` viene **apagado por defecto (`false`)** tras integracion; activarlo primero en Ajustes > Subtitulos para los pasos 1–8 y 10 (y validar apagado en el paso 9):
 
 1. **MKV con pista SRT/UTF8 corta** (clip o archivo con cues acotados): seleccionar pista integrada; verificar `emb sub start ...` -> `emb sub loaded cues=... source=network` -> `emb sub apply ...`; el subtitulo pasa a `subLayer` y el nativo desaparece (sin doble render).
 2. **Ajuste manual**: con la pista integrada en modo propio abrir Subtitulos > Sincronizacion; confirmar nota `Integrado (ajustable)` y botones ±0.1/±0.5/Sincronizar linea/Restablecer; aplicar -0.5 s y +0.1 s, confirmar `sub delay ms=...` y que responde; salir y reabrir el mismo titulo y confirmar que se restaura el offset de la pista.
@@ -165,8 +165,8 @@ Comando: `unset NUVIO_CONFIG_FILE; npm run ci`
 - `bsc`: 0 errores.
 - `bs1140`: 0 `BS1140`, 0 otros errores.
 - `bslint`: 0 errores (solo warnings preexistentes; archivos nuevos sin warnings).
-- Estaticos: locale 11 archivos, 1394 claves consistentes; XML 54 componentes, 445 usos, 0 colisiones; grafo de scripts OK; 0 `<Video>` XML, 0 `uiAct`, 0 `Flush()` fuera de `Store.brs`; `MainScene.xml` 16 scripts; empaquetado **1,408,745 bytes (1.34 MiB)**, 378 archivos, overlay OK.
-- Suites `brs-node --no-sg`: **23 suites, 1673 verificaciones**, 0 fallos:
-  - `test_embedded_subs.brs`: 96.
+- Estaticos: locale 11 archivos, 1394 claves consistentes; XML 54 componentes, 445 usos, 0 colisiones; grafo de scripts OK; 0 `<Video>` XML, 0 `uiAct`, 0 `Flush()` fuera de `Store.brs`; `MainScene.xml` 16 scripts; empaquetado CI **1,409,186 bytes (1.34 MiB)**, 378 archivos, overlay OK.
+- Suites `brs-node --no-sg`: **23 suites, 1678 verificaciones**, 0 fallos:
+  - `test_embedded_subs.brs`: 101.
   - `test_embedded_state.brs`: 54.
   - suites previas sin regresiones.

@@ -1519,7 +1519,7 @@ sub showPlayer(index as integer)
         onlyPreferred: Bool_Of(St_Pref("onlyPrefSubs"), false)
         customSubs: Bool_Of(St_Pref("customSubs"), true)
         autoSyncSubs: Bool_Of(St_Pref("autoSyncSubs"), true)
-        embeddedOwnRender: Bool_Of(St_Pref("embeddedOwnRender"), true)
+        embeddedOwnRender: Bool_Of(St_Pref("embeddedOwnRender"), false)
         streamUrl: streamUrl
         streamHeaders: streamHeaders
         badges: Player_Badges()
