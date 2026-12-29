@@ -38,10 +38,25 @@ sub St_PendingSync()
     if m.storeWriteTask <> invalid
         ack = m.storeWriteTask.ack
         if type(ack) = "roAssociativeArray"
+            ackSeq = ToInt(ack.seq, 0)
+            if ackSeq > ToInt(m.stAckSeq, 0)
+                m.stAckSeq = ackSeq
+                St_ApplyFileIndex(ack.files)
+            end if
             applied = ToInt(ack.applied, 0)
             if applied > ToInt(m.stAckApplied, 0)
                 m.stAckApplied = applied
                 St_OpsPrune(applied)
+            end if
+        end if
+    end if
+    if m.progressSaver <> invalid
+        pAck = m.progressSaver.ack
+        if type(pAck) = "roAssociativeArray"
+            pId = ToInt(pAck.id, 0)
+            if pId > ToInt(m.stProgAckId, 0)
+                m.stProgAckId = pId
+                St_ApplyFileIndex(pAck.files)
             end if
         end if
     end if
@@ -1441,21 +1456,62 @@ sub St_Bump(name = "" as string)
     m.global.setField(field, m.global.getField(field) + 1)
 end sub
 
+function St_IndexMerge(files as dynamic, changes as dynamic) as object
+    out = {}
+    changed = false
+    if type(files) = "roAssociativeArray" then out.Append(files)
+    if type(changes) = "roAssociativeArray"
+        for each key in changes
+            path = Str_Of(changes[key])
+            cur = Str_Of(out[key])
+            if path = ""
+                if out.DoesExist(key)
+                    out.Delete(key)
+                    changed = true
+                end if
+            else if cur <> path
+                out[key] = path
+                changed = true
+            end if
+        end for
+    end if
+    return { files: out, changed: changed }
+end function
+
+sub St_ApplyFileIndex(changes as dynamic)
+    if type(changes) <> "roAssociativeArray" or m.global = invalid then return
+    try
+        if not m.global.hasField("storeFiles") then return
+        merged = St_IndexMerge(m.global.storeFiles, changes)
+        if merged.changed then m.global.storeFiles = merged.files
+        if m.stCache <> invalid
+            for each key in changes
+                if m.stCache.DoesExist(key) then m.stCache.Delete(key)
+            end for
+        end if
+    catch e
+    end try
+end sub
+
+function St_IdxTake() as object
+    out = m.stIdxDirty
+    m.stIdxDirty = {}
+    if type(out) <> "roAssociativeArray" then return {}
+    return out
+end function
+
 sub St_FileIndexSet(name as string, path as string)
+    if St_IsTask()
+        if m.stIdxDirty = invalid then m.stIdxDirty = {}
+        m.stIdxDirty[name] = path
+    end if
     if m.global = invalid then return
     try
         if not m.global.hasField("storeFiles") then return
-        files = m.global.storeFiles
-        if type(files) <> "roAssociativeArray" then files = {}
-        cur = Str_Of(files[name])
-        if cur = path then return
-        if path = ""
-            if not files.DoesExist(name) then return
-            files.Delete(name)
-        else
-            files[name] = path
-        end if
-        m.global.storeFiles = files
+        changes = {}
+        changes[name] = path
+        merged = St_IndexMerge(m.global.storeFiles, changes)
+        if merged.changed then m.global.storeFiles = merged.files
     catch e
     end try
 end sub
@@ -1558,13 +1614,13 @@ sub St_WriteFileRun(name as string, value as dynamic)
     done = false
     saved = ""
     for each path in St_FilePaths(name)
-        if not done and WriteAsciiFile(path, text)
-            if fs = invalid or fs.Exists(path)
-                done = true
-                saved = path
+        if WriteAsciiFile(path, text)
+            if not done
+                if fs = invalid or fs.Exists(path)
+                    done = true
+                    saved = path
+                end if
             end if
-        else if fs <> invalid and fs.Exists(path)
-            fs.Delete(path)
         end if
     end for
     if done then St_FileIndexSet(name, saved)

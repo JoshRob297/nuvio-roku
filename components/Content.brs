@@ -84,11 +84,56 @@ function Cw_Day(released as string) as string
     return parts[2] + "/" + parts[1]
 end function
 
-function Content_ContinueRows() as object
+function Cw_SigFrom(list as object, prefs as object, today as string, watched as object) as string
+    if type(list) <> "roArray" then return "0"
+    if type(prefs) <> "roAssociativeArray" then prefs = {}
+    if not Bool_Of(prefs.continueWatching, true) then return "off"
+    parts = [
+        Str_Of(prefs.cwStyle), Bool_Of(prefs.cwThumbs, true).ToStr()
+        Bool_Of(prefs.cwBlur, false).ToStr(), Bool_Of(prefs.cwUnaired, true).ToStr()
+        Str_Of(prefs.cwSort), today
+        Str_Of(prefs.customPoster), Str_Of(prefs.posterScreens)
+        list.Count().ToStr()
+    ]
+    for each e in list
+        if type(e) = "roAssociativeArray"
+            alt = ""
+            if type(e.altIds) = "roArray" then alt = e.altIds.Join(",")
+            isW = "0"
+            if type(watched) = "roAssociativeArray" and watched[Str_Of(e.metaId)] = true then isW = "1"
+            fields = [
+                Str_Of(e.metaId), Str_Of(e.videoId), Str_Of(e.kind), Str_Of(e.title)
+                Str_Of(e.poster), Str_Of(e.thumb), Str_Of(e.background), Str_Of(e.episode)
+                ToInt(e.position, 0).ToStr(), ToInt(e.duration, 0).ToStr(), alt
+                Bool_Of(e.nextUp, false).ToStr(), Str_Of(e.released)
+                ToInt(e.season, -1).ToStr(), ToInt(e.ep, -1).ToStr(), isW
+            ]
+            parts.Push(fields.Join("~"))
+        else
+            parts.Push("?")
+        end if
+    end for
+    return parts.Join("|")
+end function
+
+function Cw_Signature(list as object, prefs as object) as string
+    watched = {}
+    if type(list) = "roArray"
+        for each e in list
+            mid = Str_Of(e.metaId)
+            if mid <> "" and not watched.DoesExist(mid)
+                watched[mid] = St_IsWatched(mid)
+            end if
+        end for
+    end if
+    return Cw_SigFrom(list, prefs, Cw_Today(), watched)
+end function
+
+function Content_ContinueRows(list = invalid as dynamic, prefs = invalid as dynamic) as object
     out = []
-    prefs = St_Prefs()
-    if not prefs.continueWatching then return out
-    list = St_ProgressView()
+    if type(prefs) <> "roAssociativeArray" then prefs = St_Prefs()
+    if not Bool_Of(prefs.continueWatching, true) then return out
+    if type(list) <> "roArray" then list = St_ProgressView()
     if list.Count() = 0 then return out
     landscape = St_Pref("cwStyle") <> "poster"
     thumbs = Bool_Of(St_Pref("cwThumbs"), true)
@@ -139,6 +184,7 @@ function Cw_Row(id as string, title as string, list as object, landscape as bool
     row = CreateObject("roSGNode", "ContentNode")
     row.id = id
     row.title = title
+    row.addFields({ labels: false })
     for each e in list
         elapsed = ToInt(e.position, 0)
         dur = ToInt(e.duration, 0)

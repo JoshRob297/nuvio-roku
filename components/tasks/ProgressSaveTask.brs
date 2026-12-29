@@ -35,7 +35,7 @@ sub saveLoop()
                 if reqId > lastId and reqId > ToInt(m.top.cancelSeq, 0)
                     lastId = reqId
                     ProgressSave_Run(req)
-                    m.top.ack = { id: reqId, ok: true }
+                    m.top.ack = { id: reqId, ok: true, files: St_IdxTake() }
                 else if reqId > lastId
                     lastId = reqId
                 end if
@@ -50,6 +50,7 @@ sub ProgressSave_Run(req as object)
         m.stMemo = invalid
         m.stFsTried = false
         m.stFs = invalid
+        m.stIdxDirty = {}
         wantPid = Str_Of(req.profileId)
         if wantPid <> "" and wantPid <> St_ActiveProfile().id then return
         op = Str_Of(req.op)

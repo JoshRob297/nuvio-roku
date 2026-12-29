@@ -1267,6 +1267,9 @@ sub Home_Show(content as object)
     pt = CreateObject("roTimespan")
     m.lastAct = "Home_Show"
     Home_Show_Run(content)
+    prefs = St_Prefs()
+    m.cwSig = Cw_Signature(St_ProgressView(), prefs)
+    m.cwBuiltStyle = Str_Of(prefs.cwStyle)
     Perf_Log("Home_Show", pt)
 end sub
 

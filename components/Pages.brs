@@ -458,17 +458,36 @@ end sub
 sub refreshContinueRow_Run()
     root = m.homeRows.content
     if root = invalid then return
+    prefs = St_Prefs()
+    list = St_ProgressView()
+    sig = Cw_Signature(list, prefs)
     at = 0
     first = root.getChild(0)
     if first <> invalid and first.id = "herocar" then at = 1
-    while root.getChildCount() > at and Cw_IsRow(root.getChild(at))
-        root.removeChildIndex(at)
+    oldCount = 0
+    while root.getChildCount() > at + oldCount and Cw_IsRow(root.getChild(at + oldCount))
+        oldCount = oldCount + 1
     end while
-    rows = Content_ContinueRows()
-    for i = rows.Count() - 1 to 0 step -1
-        root.insertChild(rows[i], at)
-    end for
-    applyRowSizes(m.homeRows)
+    if sig = Str_Of(m.cwSig) then return
+    rows = Content_ContinueRows(list, prefs)
+    style = Str_Of(prefs.cwStyle)
+    sameCount = rows.Count() = oldCount
+    if sameCount and oldCount > 0 and style = Str_Of(m.cwBuiltStyle)
+        for i = 0 to rows.Count() - 1
+            root.replaceChild(rows[i], at + i)
+        end for
+    else
+        while root.getChildCount() > at and Cw_IsRow(root.getChild(at))
+            root.removeChildIndex(at)
+        end while
+        for i = rows.Count() - 1 to 0 step -1
+            root.insertChild(rows[i], at)
+        end for
+        applyRowSizes(m.homeRows)
+    end if
+    m.cwSig = sig
+    m.cwBuiltStyle = style
+    m.cwRowCount = rows.Count()
     if root.getChildCount() > 0 and not m.emptyState.visible then m.homeRows.visible = true
 end sub
 

@@ -97,5 +97,23 @@ sub main()
     check("index ready false sin global", St_IndexReady(), false)
     check("file indexed vacio sin global", St_FileIndexed("reg_settings"), "")
 
+    ' ---- Indice de archivos: merge puro de acks de tareas ----
+    base = { progress_p1: "tmp:/progress_p1.json", watched_p1: "cachefs:/watched_p1.json" }
+    added = St_IndexMerge(base, { progress_p1: "cachefs:/progress_p1.json", progdel_p1: "cachefs:/progdel_p1.json" })
+    check("index merge changed true", added.changed, true)
+    check("index merge actualiza ruta", added.files["progress_p1"], "cachefs:/progress_p1.json")
+    check("index merge agrega nueva", added.files["progdel_p1"], "cachefs:/progdel_p1.json")
+    check("index merge conserva existente", added.files["watched_p1"], "cachefs:/watched_p1.json")
+    check("index merge no muta origen", base["progress_p1"], "tmp:/progress_p1.json")
+    removed = St_IndexMerge(added.files, { progdel_p1: "" })
+    check("index merge borra ruta", removed.files.DoesExist("progdel_p1"), false)
+    check("index merge borra changed", removed.changed, true)
+    same = St_IndexMerge(base, { progress_p1: "tmp:/progress_p1.json" })
+    check("index merge sin cambios", same.changed, false)
+    missing = St_IndexMerge(base, { ausente: "" })
+    check("index merge borrar ausente no cambia", missing.changed, false)
+    dirty = St_IdxTake()
+    check("index dirty take inicial", dirty, {})
+
     finish()
 end sub

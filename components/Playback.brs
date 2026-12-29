@@ -8,6 +8,10 @@ function Player_IsOpen() as boolean
 end function
 
 function Player_Ensure() as dynamic
+    if Bool_Of(m.playerCleanupPending, false)
+        Player_CancelPendingUnload()
+        Player_Unload()
+    end if
     if m.player <> invalid then return m.player
     host = m.playerHost
     if host = invalid then host = m.screenHost
@@ -39,7 +43,43 @@ function Player_Ensure() as dynamic
     return node
 end function
 
+sub Player_CancelPendingUnload()
+    if m.playerCleanupTimer <> invalid
+        try
+            m.playerCleanupTimer.control = "stop"
+        catch e
+        end try
+    end if
+    m.playerCleanupPending = false
+end sub
+
+sub Player_ScheduleUnload()
+    if m.player = invalid then return
+    t = m.playerCleanupTimer
+    if t = invalid
+        t = m.top.createChild("Timer")
+        if t = invalid
+            Player_Unload()
+            return
+        end if
+        t.repeat = false
+        t.duration = 0.05
+        t.observeField("fire", "onPlayerCleanupTimer")
+        m.playerCleanupTimer = t
+    end if
+    m.playerCleanupPending = true
+    t.control = "stop"
+    t.control = "start"
+end sub
+
+sub onPlayerCleanupTimer()
+    if not Bool_Of(m.playerCleanupPending, false) then return
+    m.playerCleanupPending = false
+    Player_Unload()
+end sub
+
 sub Player_Unload()
+    Player_CancelPendingUnload()
     node = m.player
     video = m.playerVideo
     m.player = invalid
@@ -2343,6 +2383,22 @@ sub closePlayer(save as boolean)
 end sub
 
 sub closePlayer_Run(save as boolean)
+    node = m.player
+    video = m.playerVideo
+    if node <> invalid
+        try
+            if node.hasField("visible") then node.visible = false
+            if node.hasField("loadStatus") then node.loadStatus = ""
+        catch e
+        end try
+    end if
+    if video <> invalid
+        try
+            st = Str_Of(video.state)
+            if st = "playing" or st = "buffering" or st = "paused" then video.control = "pause"
+        catch e
+        end try
+    end if
     try
         Progress_Soon()
         if m.party <> invalid
@@ -2356,11 +2412,6 @@ sub closePlayer_Run(save as boolean)
         print "CLOSE SAVE ERROR "; Err_Text(e)
     end try
     m.scrobbleState = ""
-    if m.player <> invalid
-        m.player.active = false
-        m.player.visible = false
-        m.player.loadStatus = ""
-    end if
     StopStreamTask()
     StopSubtitleTask()
     Pipe_Stop()
@@ -2376,13 +2427,10 @@ sub closePlayer_Run(save as boolean)
         if m.detailsOpen and m.details <> invalid then renderDetailButtons()
         if m.streamsOpen and m.streamsScreen <> invalid
             m.streamsScreen.fromStart = false
-            Player_Unload()
             focusCurrent()
         else if m.stack.Count() > 0
-            Player_Unload()
             renderMenu(m.stack.Peek().focus)
         else
-            Player_Unload()
             focusCurrent()
         end if
     catch e
@@ -2392,6 +2440,7 @@ sub closePlayer_Run(save as boolean)
         Player_Unload()
         focusCurrent()
     end try
+    Player_ScheduleUnload()
 end sub
 
 sub startTrailerLookup(meta as object)

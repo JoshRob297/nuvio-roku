@@ -387,6 +387,7 @@ const suites = [
   { name: "test_iptv_home.brs", files: [...core, p("components/IptvPrefs.brs"), assertLib] },
   { name: "test_update.brs", files: [...corePure, p("components/tasks/UpdateTask.brs"), assertLib] },
   { name: "test_playback_failover.brs", files: [...core, p("components/Streams.brs"), p("components/Playback.brs"), assertLib, mocks] },
+  { name: "test_continue_cache.brs", files: [...corePure, p("components/Content.brs"), assertLib] },
 ];
 
 function runSuite(suite) {

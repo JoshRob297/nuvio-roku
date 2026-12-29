@@ -35,7 +35,7 @@ sub writeLoop()
                 if reqId > lastSeq
                     lastSeq = reqId
                     StoreWrite_Run(req)
-                    m.top.ack = { seq: reqId, applied: ToInt(req.maxOp, 0), ok: true }
+                    m.top.ack = { seq: reqId, applied: ToInt(req.maxOp, 0), ok: true, files: St_IdxTake() }
                 end if
             end if
         end if
