@@ -1,8 +1,51 @@
 # Registro de cambios
 
-Aquí están todos los cambios importantes de Nuvio TV para Roku. Este registro solo cubre el canal de Roku.
+Aquí están todos los cambios importantes de Nuviro, el fork no oficial de Nuvio TV para Roku (`JoshRob297/nuvio-roku`). Las entradas de `0.2.2` y anteriores son el historial del upstream `Esmequiinn/NuvioTVSmart-Roku` conservado como base.
 
 [English](CHANGELOG.md) · **Español**
+
+## [0.3.0] - 2026-12-29
+
+Primera release del fork Nuviro, basada en Nuvio TV para Roku upstream 0.2.2. Integra las Fases 0-7 y la Fase 6D-1 (MVP de mapeo de episodios Trakt).
+
+### Rendimiento y arquitectura
+- Fase 0: tooling local/CI fijado (`bsc`, gate `BS1140`, `bslint`, suites `brs-node`, validaciones estáticas de i18n/XML/scripts) y empaquetador sideload determinista (`tools/package.mjs`) con overlay `Config.brs` que se sustituye solo dentro del zip y se verifica byte a byte; límite de zip 4 MiB.
+- Fase 1: `Dbg_Log` ya no hace I/O sincrónico a disco en el hilo de render, el progreso de reproducción se guarda con `ProgressSaveTask` (debounce y guardas contra escrituras viejas), las instancias de `roRegex` se cachean y `ServerTask` copia chunks recibidos con slices de `roByteArray`.
+- Fase 2: `MainScene` unificada (eliminada `MainSceneBase`), shell y pantallas perezosas, `0` etiquetas `<Video>` en XML y sin `<Video>` al arranque; `StoreWriteTask` y cola de escritura asíncrona con coalescencia y overlay de pendientes sacan `Flush()` del hilo de render; cancelación HTTP, parseo JSON seguro y cachés SWR para manifests/catálogos del inicio; clasificación `DeviceProfile` low/mid/high con detección de códecs fail-closed y presupuestos adaptativos; caché snapshot del inicio IPTV mantiene `LiveScreen` perezosa.
+- Fase 3: `PlayerScreen` único y perezoso creado bajo demanda; retirado `m.global.uiAct`; sin `Flush()` sincrónico fuera de `Store.brs`; `MainScene.xml` baja de 33 a 16 scripts con i18n particionado (`I18nService`); el índice de arranque reemplaza `m.global.storeFiles`/`storeIndexReady`; variantes huérfanas de `images/s/` podadas y `splash_min_time=0`.
+- Título del manifest cambiado a **Nuviro**, versión **0.3.0** (major 0, minor 3, build 0). El updater consulta las releases de `JoshRob297/nuvio-roku` en lugar del repositorio upstream (Nuviro no anuncia releases del upstream).
+
+### Subtítulos
+- Fase 5B: el delay de subtítulos se guarda por video y URL de subtítulo, se reinicia al cambiar de pista y migra entradas legacy por video; corregido reuso de pista nativa obsoleta al cambiar de fuente, cancelación de `SubtitleTask` huérfana, adjuntado tardío de subtítulos externos y tick de subtítulos de 0.1 s solo mientras hay subtítulo externo activo.
+- Fase 5C: AutoSync de subtítulos externos contra pistas de texto embebidas usando HTTP Range en `AutoSyncTask`; parsers puros de contenedores MKV/WebM y MP4/MOV progresivo; corrección de offset + drift/fps con gates estrictos de confianza, cancelación, presupuestos y caché de 30 días; el panel de sincronización muestra el estado de AutoSync.
+- Fase 5C-2: render propio opt-in de subtítulos embebidos de texto (MKV/WebM UTF-8/ASS/SSA/WebVTT, MP4 progresivo `tx3g`/`wvtt`) con fallback nativo de Roku, caché y presupuestos por perfil; toggle apagado por defecto (experimental).
+- Fase 6C: preferencias de audio y subtítulo por perfil y por título (`trackprefs_<perfil>`, hasta 300 videos, solo elecciones manuales, incluido subtítulos apagados), restauración al reabrir y "Olvidar preferencias de este título".
+- Integración 6A/6B: el panel de subtítulos muestra estado de sincronía/capítulo actual y evita doble render cuando el render propio de subtítulos está activo.
+
+### Capítulos
+- Fase 6B: parser puro de capítulos para MKV/WebM (`Chapters`) y MP4/MOV (`chpl`), tarea de extracción ligera con caché por URL base, overlay con título/capítulo actual y panel de capítulos con D-pad y salto.
+- Intervalos de skip derivados (intro/resumen/créditos/outro) clasificados desde títulos de capítulos y combinados con segmentos de introdb/AniSkip usando prioridad del upstream; sin cambios en fuentes no soportadas.
+
+### Paridad Nuvio
+- Fase 5A: `DeviceProfile` v2 con override manual, presupuestos `Perf_Profile()`, detección `CanDecodeVideo`/audio fail-closed, guarda HEVC en 720p/directfb y diagnóstico visible de dispositivo/memoria.
+- Fase 6A: diagnóstico de red en Ajustes > Avanzado (prueba de latencia/descarga y TTFB/velocidad del último stream, cancelable con presupuestos por perfil), copiar ajustes a otro perfil y "siempre backdrop con logo" en pósters horizontales.
+- Fase 6E: "¿Sigues viendo?" con cuenta regresiva de 60 s que se reinicia al navegar y cierra el reproductor de forma segura al agotarse o al elegir.
+- Integración Fase 2/3: la caché de Seguir viendo usa firma incremental incluyendo el perfil activo; Next up prefiere la lista de episodios cacheada antes de un lote Cinemeta.
+
+### Memoria
+- Fase 7: texturas de Hero/fondos/artes grandes limitadas con `limitSize` (low 960x540, mid 1280x720, high hasta 1920x1080) y sin usar póster cacheado como fondo de Hero; artes, cachés, tareas y observadores ocultos liberados al cerrar Detalles/Reproductor, cambiar de episodio, salir de páginas ocultas y en `memory warning`; Hero de Home restaurado al volver; tarea de scrobble stop puede terminar después de descargar el reproductor.
+- El manejo de `memory warning` ahora recorta páginas ocultas, libera texturas/URIs y degrada a `low` en lugar de liberar solo cachés AA.
+
+### Mapeo Trakt
+- Fase 6D-1 (MVP): núcleo puro `EpisodeMap` (título, fecha de emisión, mismo número, ancla, índice) con `episodes_cache` y `epmap_cache` (TTL, topes de tamaño, fallback Cinemeta acotado).
+- Mapeo addon-a-Trakt y Trakt-a-addon para scrobble, marcar visto/no visto, playback/historial remoto y Next up; coincidencias dudosas solo por `index` se rechazan en escrituras (fail-closed); presupuesto por refresco: 2 series en `low`, 3 en `mid`/`high`.
+- El mapeo MDBList/TMDB (incluidas calificaciones) queda para Fase 6D-2 y Simkl para 6D-3; el contrato nube de Nuvio conserva numeración del addon.
+
+### Fixes
+- Fixes de integración: página web de configuración restaurada en el paquete (`web/`), funciones `onUnmount` exportadas en XML para que `Router_Detach` realmente las ejecute, z-order de `NavRail`/`PlayerScreen`, valores de registry crudos sin comillas JSON para rendimiento/pantalla, chequeo de tipo string de `I18nService` compatible con Roku OS, evicción del overlay pendiente e índice de archivos en `Store`, overflow 32-bit y múltiples cue points MKV en parser de subtítulos, caché de AutoSync movida a archivo acotado.
+- Fixes de integración del mapeo Trakt: preservar índices del crosswalk al desempaquetar, persistir timestamps de refresh sin aliasing, mantener `keepKey` en empates de poda y coverage de regresión.
+- Fixes de tooling de release: selección de código/release del updater cubierta para tags del fork (`v0.3.x`) y aislamiento de releases upstream; `package:local` falla cerrado si el overlay falta o es inválido y nunca imprime claves.
+- Base de tests/CI de esta release: `28` suites, `2,265` verificaciones, `0` fallos; `bsc` 0 errores; `BS1140` 0; `bslint` 0 errores (27 avisos preexistentes); zip con Config del repo `1,435,592` bytes (1.37 MiB), 381 archivos.
 
 ## [0.2.2] - 2026-12-22
 
