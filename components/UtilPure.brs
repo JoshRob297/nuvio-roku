@@ -1105,3 +1105,88 @@ function Dbg_Mem() as string
     end try
     return ""
 end function
+' ---- Diagnostico de red (Fase 6A): funciones puras compartidas por Task y UI ----
+function NetDiag_Host(url as string) as string
+    u = Str_Of(url).Trim()
+    cut = Instr(1, u, "://")
+    if cut > 0 then u = Mid(u, cut + 3)
+    out = ""
+    for i = 1 to Len(u)
+        c = Mid(u, i, 1)
+        if c = "/" or c = "?" or c = "#" or c = " " or Asc(c) = 9 or Asc(c) = 10 or Asc(c) = 13 then exit for
+        out = out + c
+    end for
+    at = Instr(1, out, "@")
+    if at > 0 then out = Mid(out, at + 1)
+    colon = Instr(1, out, ":")
+    if colon > 0 then out = Left(out, colon - 1)
+    return LCase(out.Trim())
+end function
+function NetDiag_Mbps(bytes as longinteger, ms as longinteger) as double
+    if bytes <= 0 or ms <= 0 then return 0.0
+    return (bytes * 8.0) / (ms * 1000.0)
+end function
+function NetDiag_AvgMs(totalMs as integer, count as integer) as integer
+    if count <= 0 or totalMs <= 0 then return 0
+    return Int((totalMs * 1.0) / count + 0.5)
+end function
+function NetDiag_FmtMbps(mbps as double) as string
+    if mbps < 0.0 then mbps = 0.0
+    tenths = Int(mbps * 10.0 + 0.5)
+    return Int(tenths / 10).ToStr() + "." + (tenths mod 10).ToStr() + " Mbps"
+end function
+function NetDiag_FmtMs(ms as integer) as string
+    if ms < 0 then ms = 0
+    return ms.ToStr() + " ms"
+end function
+function NetDiag_FmtBytes(bytes as longinteger) as string
+    if bytes <= 0 then return "0 KB"
+    if bytes >= 1048576& then
+        tenths = Int((bytes * 10.0 / 1048576.0) + 0.5)
+        return Int(tenths / 10).ToStr() + "." + (tenths mod 10).ToStr() + " MB"
+    end if
+    kb = Int((bytes * 1.0 / 1024.0) + 0.5)
+    if kb < 1 then kb = 1
+    return kb.ToStr() + " KB"
+end function
+function NetDiag_Range(cap as longinteger) as string
+    if cap < 1& then cap = 1&
+    return "bytes=0-" + (cap - 1&).ToStr()
+end function
+function NetDiag_Budget(profile as string) as object
+    p = LCase(Str_Of(profile))
+    if p = "low"
+        return {
+            profile: "low"
+            internetBytes: 2097152&
+            streamBytes: 2097152&
+            latencyRounds: 2
+            latencyTimeoutMs: 3000
+            downloadTimeoutMs: 7000
+            streamTimeoutMs: 8000
+        }
+    end if
+    return {
+        profile: "normal"
+        internetBytes: 5242880&
+        streamBytes: 4194304&
+        latencyRounds: 3
+        latencyTimeoutMs: 4000
+        downloadTimeoutMs: 8000
+        streamTimeoutMs: 9000
+    }
+end function
+function NetDiag_HeaderSplit(line as string) as dynamic
+    if not IsStr(line) then return invalid
+    text = line.Trim()
+    c = Instr(1, text, ":")
+    if c <= 1 then return invalid
+    name = Left(text, c - 1).Trim()
+    value = Mid(text, c + 1).Trim()
+    if name = "" or value = "" then return invalid
+    return { name: name, value: value }
+end function
+function Layout_BackdropEnabled(prefs as dynamic) as boolean
+    if type(prefs) <> "roAssociativeArray" then return false
+    return Bool_Of(prefs.alwaysBackdropLogo, false)
+end function

@@ -249,6 +249,7 @@ function menuProfile(data as object) as object
     p = profiles[idx]
     menu = menuOf(p.name, "")
     addEntry(menu, L("Usar este perfil"), "", { act: "useProfile", id: p.id })
+    if profiles.Count() > 1 then addEntry(menu, L("Copiar ajustes a este perfil..."), L("Copia los ajustes de TV y reproducción de otro perfil."), { act: "copyProfile", id: p.id })
     addEntry(menu, L("Cambiar nombre"), "", { act: "kbRenameProfile" })
     addEntry(menu, L("Eliminar perfil"), L("Borra su historial y preferencias."), { act: "deleteProfile" })
     return menu
@@ -405,6 +406,8 @@ sub runAction(a as object)
         m.needsReload = true
         applyTheme()
         goHome()
+    else if act = "copyProfile"
+        ProfileCopy_Open(Str_Of(a.id))
     else if act = "deleteProfile"
         if St_DeleteProfile(Str_Of(data.id))
             m.needsReload = true
@@ -570,6 +573,7 @@ end sub
 sub onSheetClosed()
     m.lastAct = "onSheetClosed"
     if not m.sheet.visible then return
+    if m.sheetHandler = "netDiag" then NetDiag_Cancel()
     if m.sheetHandler = "message" and Bool_Of(m.exitAfterDialog, false) then m.top.exitApp = true
     Sheet_Close()
 end sub
@@ -650,6 +654,39 @@ sub onSheetChosen()
     else if handler = "message"
         if Bool_Of(m.exitAfterDialog, false) then m.top.exitApp = true
         focusCurrent()
+    else if handler = "netDiag"
+        if choice = "retry"
+            mode = "internet"
+            if type(data) = "roAssociativeArray" then mode = Str_Of(data.mode)
+            NetDiag_Open(mode)
+        else
+            NetDiag_Cancel()
+            focusCurrent()
+        end if
+    else if handler = "profileCopySource"
+        dstId = ""
+        if type(data) = "roAssociativeArray" then dstId = Str_Of(data.target)
+        if choice <> "" and dstId <> ""
+            ProfileCopy_Confirm(choice, dstId, false)
+        else
+            focusCurrent()
+        end if
+    else if handler = "profileCopyConfirm"
+        srcId = ""
+        dstId = ""
+        api = false
+        if type(data) = "roAssociativeArray"
+            srcId = Str_Of(data.src)
+            dstId = Str_Of(data.dst)
+            api = Bool_Of(data.api, false)
+        end if
+        if choice = "api"
+            ProfileCopy_Confirm(srcId, dstId, not api)
+        else if choice = "apply"
+            ProfileCopy_Apply(srcId, dstId, api)
+        else
+            focusCurrent()
+        end if
     else
         focusCurrent()
     end if

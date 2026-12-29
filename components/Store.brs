@@ -27,7 +27,7 @@ end function
 function St_HotFile(name as string) as boolean
     base = name
     if Left(base, 4) = "reg_" then base = Mid(base, 5)
-    for each prefix in ["progress_", "library_", "libops_", "syncdirty_", "touched_", "progdel_", "watchops_", "trackops_", "watched_", "subdelay_", "links_", "tprogress_", "tdrop_", "tops_", "tlib_", "searches_", "collectionsraw_", "collections_", "badgefrom_", "names_", "rates_"]
+    for each prefix in ["progress_", "library_", "libops_", "syncdirty_", "touched_", "progdel_", "watchops_", "trackops_", "watched_", "subdelay_", "links_", "tprogress_", "tdrop_", "tops_", "tlib_", "searches_", "collectionsraw_", "collections_", "badgefrom_", "names_", "rates_", "lastStream"]
         if Left(base, Len(prefix)) = prefix then return true
     end for
     return base = "cloudSpots" or base = "fmtHosts"
@@ -1352,6 +1352,7 @@ function St_PlayerDefaults() as object
         stereoOnly: false
         sourceFailover: false
         homeLayout: "modern"
+        alwaysBackdropLogo: false
         heroFull: false
         classicGradient: false
         heroSection: true
@@ -2112,4 +2113,128 @@ sub Rate_Remember(kind as string, metaId as string, season as integer, episode a
         if rating > 0 then cache.map[key] = rating else cache.map.Delete(key)
     end for
     St_WriteFile(Rate_File(), cache)
+end sub
+
+' ---- Fase 6A: copiar ajustes entre perfiles y ultimo stream para diagnostico ----
+function Profile_ValueCopy(v as dynamic) as dynamic
+    t = type(v)
+    if t = "roArray"
+        out = []
+        for each item in v
+            out.Push(Profile_ValueCopy(item))
+        end for
+        return out
+    else if t = "roAssociativeArray"
+        out = {}
+        for each k in v
+            out[k] = Profile_ValueCopy(v[k])
+        end for
+        return out
+    end if
+    return v
+end function
+
+function Profile_CopyUiDefaults() as object
+    return { accent: "7C5CFF", rowSize: 40, continueWatching: true, captions: false }
+end function
+
+function Profile_CopyPrefs(src as object, dst as object, defaults as object) as object
+    out = {}
+    if type(dst) = "roAssociativeArray" then out = Profile_ValueCopy(dst)
+    if type(src) <> "roAssociativeArray" then src = {}
+    if type(defaults) <> "roAssociativeArray" then defaults = St_PlayerDefaults()
+    for each k in defaults
+        if src.DoesExist(k)
+            out[k] = Profile_ValueCopy(src[k])
+        else
+            out[k] = Profile_ValueCopy(defaults[k])
+        end if
+    end for
+    ui = Profile_CopyUiDefaults()
+    for each k in ui
+        if src.DoesExist(k)
+            out[k] = Profile_ValueCopy(src[k])
+        else
+            out[k] = Profile_ValueCopy(ui[k])
+        end if
+    end for
+    return out
+end function
+
+function Profile_CopyApiKeys(src as object, dst as object) as object
+    out = {}
+    if type(dst) = "roAssociativeArray" then out = Profile_ValueCopy(dst)
+    if type(src) <> "roAssociativeArray" then return out
+    for each k in ["tmdbKey", "mdbKey", "torboxKey", "premiumizeKey", "realdebridKey"]
+        s = Str_Of(src[k]).Trim()
+        d = Str_Of(out[k]).Trim()
+        if s <> "" and d = "" then out[k] = s
+    end for
+    return out
+end function
+
+function Profile_CopySettings(srcId as string, dstId as string, copyApi = false as boolean) as boolean
+    if srcId = "" or dstId = "" or srcId = dstId then return false
+    profiles = St_Profiles()
+    if St_ProfileIndex(profiles, srcId) < 0 or St_ProfileIndex(profiles, dstId) < 0 then return false
+    srcPrefs = St_Get("prefs_" + srcId, invalid)
+    dstPrefs = St_Get("prefs_" + dstId, invalid)
+    merged = Profile_CopyPrefs(srcPrefs, dstPrefs, St_PlayerDefaults())
+    St_Set("prefs_" + dstId, merged)
+    if copyApi
+        srcInteg = St_Get("integ_" + srcId, invalid)
+        dstInteg = St_Get("integ_" + dstId, invalid)
+        mergedInteg = Profile_CopyApiKeys(srcInteg, dstInteg)
+        if FormatJson(mergedInteg) <> FormatJson(dstInteg) then St_Set("integ_" + dstId, mergedInteg)
+    end if
+    if m.stMemo <> invalid
+        m.stMemo.Delete("prefs")
+        m.stMemo.Delete("integ_" + dstId)
+    end if
+    if dstId = St_ActiveProfile().id then
+        St_MarkDirty("settings")
+    else if m.global <> invalid and m.global.hasField("syncDirty")
+        d = St_Get("syncdirty_" + dstId, invalid)
+        if type(d) <> "roAssociativeArray" then d = {}
+        d["settings"] = true
+        St_Set("syncdirty_" + dstId, d)
+    end if
+    return true
+end function
+
+function St_LastStreamCleanHeaders(raw as dynamic) as object
+    out = []
+    if type(raw) <> "roArray" then return out
+    for each h in raw
+        if IsStr(h)
+            line = h.Replace(Chr(13), " ").Replace(Chr(10), " ").Trim()
+            cut = Instr(1, line, ":")
+            if cut > 1 and Len(line) <= 512 and out.Count() < 24
+                if line <> "" then out.Push(line)
+            end if
+        end if
+    end for
+    return out
+end function
+
+function St_LastStreamFrom(rawUrl as dynamic, rawHeaders as dynamic) as dynamic
+    u = Str_Of(rawUrl).Trim()
+    low = LCase(u)
+    if Left(low, 7) <> "http://" and Left(low, 8) <> "https://" then return invalid
+    host = NetDiag_Host(u)
+    if host = "" then return invalid
+    return { url: u, host: host, headers: St_LastStreamCleanHeaders(rawHeaders) }
+end function
+
+function St_LastStream() as dynamic
+    return St_LastStreamFrom(St_Get("lastStreamUrl", ""), St_Get("lastStreamHeaders", []))
+end function
+
+sub St_RememberLastStream(url as string, headers as dynamic)
+    clean = St_LastStreamFrom(url, headers)
+    if clean = invalid then return
+    old = St_LastStream()
+    if old <> invalid and old.url = clean.url and FormatJson(old.headers) = FormatJson(clean.headers) then return
+    St_Set("lastStreamUrl", clean.url)
+    St_Set("lastStreamHeaders", clean.headers)
 end sub

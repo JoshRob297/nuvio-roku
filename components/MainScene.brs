@@ -52,7 +52,7 @@ sub init()
     m.gifHost = m.top.findNode("gifHost")
 
     ' Perfil de hardware antes de crear campos opcionales de GPU/memoria.
-    m.global.addFields({ accent: "0x7C4DFFFF", clock24: false })
+    m.global.addFields({ accent: "0x7C4DFFFF", clock24: false, alwaysBackdropLogo: false })
     m.perfProfile = DP_Apply(m.global)
     m.budget = DP_Budget(m.perfProfile)
     m.gifsEnabled = m.perfProfile <> "low"
@@ -114,6 +114,7 @@ sub init()
     m.streamTask = invalid
     m.subtitleTask = invalid
     m.importTask = invalid
+    m.netDiagTask = invalid
     m.searchTask = invalid
     m.autoPlay = false
     m.searchFocus = "keyboard"
@@ -881,6 +882,7 @@ sub applyTheme()
     m.accent = "0x" + m.prefs.accent + "FF"
     m.global.accent = m.accent
     m.global.clock24 = Bool_Of(St_Pref("clock24"), false)
+    if m.global.hasField("alwaysBackdropLogo") then m.global.alwaysBackdropLogo = Bool_Of(St_Pref("alwaysBackdropLogo"), false)
     if m.list <> invalid then m.list.accent = m.accent
     if m.settings <> invalid and m.settings.hasField("accent") then m.settings.accent = m.accent
     if m.details <> invalid then m.details.accent = m.accent
