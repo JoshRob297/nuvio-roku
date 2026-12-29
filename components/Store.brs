@@ -27,7 +27,7 @@ end function
 function St_HotFile(name as string) as boolean
     base = name
     if Left(base, 4) = "reg_" then base = Mid(base, 5)
-    for each prefix in ["progress_", "library_", "libops_", "syncdirty_", "touched_", "progdel_", "watchops_", "trackops_", "watched_", "subdelay_", "links_", "tprogress_", "tdrop_", "tops_", "tlib_", "searches_", "collectionsraw_", "collections_", "badgefrom_", "names_", "rates_", "lastStream"]
+    for each prefix in ["progress_", "library_", "libops_", "syncdirty_", "touched_", "progdel_", "watchops_", "trackops_", "watched_", "subdelay_", "trackprefs_", "links_", "tprogress_", "tdrop_", "tops_", "tlib_", "searches_", "collectionsraw_", "collections_", "badgefrom_", "names_", "rates_", "lastStream"]
         if Left(base, Len(prefix)) = prefix then return true
     end for
     return base = "cloudSpots" or base = "fmtHosts"
@@ -546,6 +546,7 @@ function St_DeleteProfile(pid as string) as boolean
     St_Remove("library_" + pid)
     St_Remove("integ_" + pid)
     St_WriteFile("subdelay_" + pid, {})
+    St_WriteFile("trackprefs_" + pid, {})
     s = St_Settings()
     if s.active = pid
         s.active = profiles[0].id
@@ -2206,6 +2207,37 @@ function Profile_CopySettings(srcId as string, dstId as string, copyApi = false 
     end if
     return true
 end function
+
+function St_TrackPrefsKey(pid = "" as string) as string
+    p = Str_Of(pid).Trim()
+    if p = "" then p = St_ActiveProfile().id
+    return "trackprefs_" + p
+end function
+
+function St_TrackPrefsMap() as object
+    return Tp_SanitizeMap(St_ReadFile(St_TrackPrefsKey("")))
+end function
+
+function St_TrackPref(videoKey as string, kind as string) as dynamic
+    return Tp_GetPref(St_TrackPrefsMap(), videoKey, kind)
+end function
+
+sub St_SaveTrackPref(videoKey as string, kind as string, pref as dynamic, manual = true as boolean)
+    if not manual then return
+    key = Str_Of(videoKey).Trim()
+    if key = "" then return
+    cur = St_TrackPrefsMap()
+    nxt = Tp_SetPref(cur, key, kind, pref, St_Now(), Tp_MaxEntries(), true)
+    St_WriteFile(St_TrackPrefsKey(""), nxt)
+end sub
+
+sub St_ForgetTrackPref(videoKey as string, kind = "" as string)
+    key = Str_Of(videoKey).Trim()
+    if key = "" then return
+    cur = St_TrackPrefsMap()
+    nxt = Tp_ForgetPref(cur, key, kind)
+    St_WriteFile(St_TrackPrefsKey(""), nxt)
+end sub
 
 function St_LastStreamCleanHeaders(raw as dynamic) as object
     out = []
