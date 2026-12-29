@@ -43,5 +43,23 @@ sub main()
         check("store mode tag roku-v2.2.2", pickedStore.tag, "roku-v2.2.2")
     end if
 
+    ' ---- Fork Nuviro: repositorio propio, no releases del upstream ----
+    check("repo updater apunta al fork", Upd_Repo(), "JoshRob297/nuvio-roku")
+    check("URL releases del fork", Upd_ReleasesUrl(), "https://api.github.com/repos/JoshRob297/nuvio-roku/releases?per_page=10")
+
+    relFork030 = { tag_name: "v0.3.0", name: "Nuviro 0.3.0", draft: false, html_url: "https://example.invalid/v0.3.0" }
+    relFork031 = { tag_name: "v0.3.1", name: "Nuviro 0.3.1", draft: false, html_url: "https://example.invalid/v0.3.1" }
+    relUpstream023 = { tag_name: "roku-v0.2.3", name: "0.2.3", draft: false, html_url: "https://example.invalid/upstream-0.2.3" }
+
+    check("local 0.3.0 no avisa por su propio release v0.3.0", Upd_PickRelease([relFork030], "0.3.0", "", false), invalid)
+    check("local 0.3.0 ignora releases upstream 0.2.3", Upd_PickRelease([relUpstream023, relFork030], "0.3.0", "", false), invalid)
+    pickedFork = Upd_PickRelease([relUpstream023, relFork030, relFork031], "0.3.0", "", false)
+    check("local 0.3.0 avisa por v0.3.1", pickedFork <> invalid, true)
+    if pickedFork <> invalid
+        check("version fork 0.3.1", pickedFork.version, "0.3.1")
+        check("tag fork v0.3.1", pickedFork.tag, "v0.3.1")
+    end if
+    check("seenTag v0.3.1 evita repetir aviso", Upd_PickRelease([relFork031], "0.3.0", "v0.3.1", false), invalid)
+
     finish()
 end sub

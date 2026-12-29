@@ -1,8 +1,51 @@
 # Changelog
 
-All notable changes to Nuvio TV for Roku are listed here. This changelog only covers the Roku channel.
+All notable changes to Nuviro, the unofficial fork of Nuvio TV for Roku (`JoshRob297/nuvio-roku`), are listed here. Entries from `0.2.2` and below are the upstream `Esmequiinn/NuvioTVSmart-Roku` history kept as the base.
 
 **English** · [Español](CHANGELOG.es.md)
+
+## [0.3.0] - 2026-12-29
+
+First Nuviro fork release, based on upstream Nuvio TV for Roku 0.2.2. Integrates Phases 0-7 and Phase 6D-1 (Trakt episode mapping MVP).
+
+### Performance and architecture
+- Phase 0: pinned local/CI tooling (`bsc`, `BS1140` gate, `bslint`, `brs-node` suites, static i18n/XML/script checks) and a deterministic sideload packager (`tools/package.mjs`) with a `Config.brs` overlay that is swapped only inside the zip and verified byte-for-byte; zip limit 4 MiB.
+- Phase 1: `Dbg_Log` no longer does synchronous disk I/O on the render thread, playback progress is saved through `ProgressSaveTask` with debounce and stale-write guards, `roRegex` instances are cached, and `ServerTask` copies receive chunks with `roByteArray` slices.
+- Phase 2: unified `MainScene` (removed `MainSceneBase`), lazy shell and screens, `0` `<Video>` tags in component XML and no `<Video>` at startup; `StoreWriteTask` and an async write queue with coalescing and a pending overlay remove `Flush()` from the render thread; HTTP cancellation, safe JSON parsing and SWR caches for manifests/home catalogs; `DeviceProfile` low/mid/high classification with fail-closed codec detection and adaptive budgets; IPTV Home snapshot cache keeps `LiveScreen` lazy.
+- Phase 3: single lazy `PlayerScreen` created on demand; `m.global.uiAct` removed; no synchronous `Flush()` outside `Store.brs`; `MainScene.xml` reduced from 33 to 16 scripts with partitioned i18n (`I18nService`); boot index replaces `m.global.storeFiles`/`storeIndexReady`; unused `images/s/` variants pruned and `splash_min_time=0`.
+- Manifest title changed to **Nuviro**, version **0.3.0** (major 0, minor 3, build 0). Updater now checks releases from `JoshRob297/nuvio-roku` instead of the upstream repository (no upstream release announcements in Nuviro).
+
+### Subtitles
+- Phase 5B: subtitle delay is keyed by video and subtitle URL, resets when switching tracks, and migrates legacy per-video entries; fixed stale native track reuse on source change, orphan `SubtitleTask` cancellation, late external subtitle attachment, and 0.1 s subtitle tick only while an external subtitle is active.
+- Phase 5C: AutoSync for external subtitles against embedded text tracks using HTTP Range in `AutoSyncTask`; pure MKV/WebM and progressive MP4/MOV container parsers; delay + drift/fps correction with strict confidence gates, cancellation, budgets and 30-day cache; sync panel shows AutoSync state.
+- Phase 5C-2: opt-in own rendering of embedded text subtitles (MKV/WebM UTF-8/ASS/SSA/WebVTT, progressive MP4 `tx3g`/`wvtt`) with native Roku fallback, cache and per-profile budgets; toggle default is off (experimental).
+- Phase 6C: per-profile, per-title audio and subtitle preferences (`trackprefs_<profile>`, up to 300 videos, manual choices only, including subtitles off), restoration on reopen and "Forget preferences for this title".
+- Phase 6A/6B integration: subtitle panel shows current chapter/subtitle sync status and avoids double render when own subtitle rendering is active.
+
+### Chapters
+- Phase 6B: pure chapter parsing for MKV/WebM (`Chapters`) and MP4/MOV (`chpl`), lightweight extraction task with cache by base URL, chapter titles/current chapter overlay and D-pad chapter panel with seek.
+- Derived skip intervals (intro/recap/credits/outro) classified from chapter titles and merged with introdb/AniSkip segments using upstream priority rules; no change on unsupported sources.
+
+### Nuvio parity
+- Phase 5A: `DeviceProfile` v2 with manual override, `Perf_Profile()` budgets, fail-closed `CanDecodeVideo`/audio detection, HEVC guard on 720p/directfb, and visible device/memory diagnostics.
+- Phase 6A: network diagnostics in Settings > Advanced (latency/download test and last-stream TTFB/speed, cancelable with per-profile budgets), copy settings to another profile, and "always backdrop with logo" on horizontal posters.
+- Phase 6E: "Are you still watching?" uses a 60 s countdown that resets on navigation keys and closes the player safely on timeout or explicit choice.
+- Phase 2/3 integration: Continue Watching cache uses an incremental signature including the active profile; Next up prefers the cached episode list over a Cinemeta batch.
+
+### Memory
+- Phase 7: Hero/backdrop/large art textures clamped with `limitSize` (low 960x540, mid 1280x720, high up to 1920x1080) and no cached poster used as Hero backdrop; hidden art, caches, tasks and observers released on Details/Player close, episode change, hidden pages and `memory warning`; Home Hero restored on return; scrobble stop task allowed to finish after player unload.
+- `memory warning` handling now trims hidden pages, releases textures/URIs and degrades to `low` instead of freeing only AA caches.
+
+### Trakt mapping
+- Phase 6D-1 (MVP): pure `EpisodeMap` matching core (title, air date, same number, anchor, index) with `episodes_cache` and `epmap_cache` (TTL, size caps, bounded Cinemeta fallback).
+- Addon-to-Trakt and Trakt-to-addon mapping for scrobble, mark watched/unwatched, remote playback/history and Next up; uncertain `index`-only matches are rejected on writes (fail-closed); per-refresh budget 2 shows on `low`, 3 on `mid`/`high`.
+- MDBList/TMDB mapping (including ratings) remains Phase 6D-2 and Simkl remains Phase 6D-3; Nuvio cloud contract keeps addon numbering.
+
+### Fixes
+- Integration fixes: web setup page restored in the package (`web/`), XML `onUnmount` declarations exported so `Router_Detach` actually runs, `host` z-order for `NavRail`/`PlayerScreen`, raw registry values not JSON-quoted for performance/screen settings, `I18nService` string type check compatible with Roku OS, `Store` pending overlay eviction and file index merge, subtitle container 32-bit overflow and MKV multi-cue-point parsing, AutoSync cache moved to bounded file storage.
+- Trakt mapping integration fixes: preserve cached crosswalk indexes on unpack, persist refresh timestamps without aliasing, keep `keepKey` on cache prune ties, and add regression coverage.
+- Release tooling fixes: updater code/release selection covered for fork tags (`v0.3.x`) and upstream release isolation; `package:local` fails closed when the overlay is missing or invalid and never prints keys.
+- Test/CI baseline for this release: `28` suites, `2,265` verifications, `0` failures; `bsc` 0 errors; `BS1140` 0; `bslint` 0 errors (27 pre-existing warnings); repo-config zip `1,435,592` bytes (1.37 MiB), 381 files.
 
 ## [0.2.2] - 2026-12-22
 
