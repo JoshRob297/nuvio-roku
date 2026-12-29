@@ -1385,5 +1385,8 @@
  "No se pudieron copiar los ajustes": "Impossible de copier les r\u00e9glages",
  "Int\u00e9ntalo de nuevo.": "R\u00e9essayez.",
  "Siempre fondo con logo en p\u00f3sters horizontales": "Toujours arri\u00e8re-plan avec logo pour les affiches paysage",
- "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "Sur les affiches paysage, utilise l'arri\u00e8re-plan du titre avec son logo \u00e0 la place de l'affiche paysage. Sans logo, affiche le titre."
+ "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "Sur les affiches paysage, utilise l'arri\u00e8re-plan du titre avec son logo \u00e0 la place de l'affiche paysage. Sans logo, affiche le titre.",
+ "Cap\u00edtulos": "Chapitres",
+ "Cap\u00edtulo ": "Chapitre ",
+ "Elige un cap\u00edtulo": "Choisir un chapitre"
 }

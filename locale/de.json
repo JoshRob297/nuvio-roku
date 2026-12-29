@@ -1385,5 +1385,8 @@
  "No se pudieron copiar los ajustes": "Einstellungen konnten nicht kopiert werden",
  "Int\u00e9ntalo de nuevo.": "Versuche es erneut.",
  "Siempre fondo con logo en p\u00f3sters horizontales": "Immer Hintergrund mit Logo bei Querformat-Postern",
- "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "Bei Querformat-Postern wird der Hintergrund des Titels mit seinem Logo statt des Querformat-Posters verwendet. Ohne Logo wird der Titel angezeigt."
+ "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "Bei Querformat-Postern wird der Hintergrund des Titels mit seinem Logo statt des Querformat-Posters verwendet. Ohne Logo wird der Titel angezeigt.",
+ "Cap\u00edtulos": "Kapitel",
+ "Cap\u00edtulo ": "Kapitel ",
+ "Elige un cap\u00edtulo": "Kapitel w\u00e4hlen"
 }

@@ -51,6 +51,7 @@ sub init()
     m.buttonsGroup = m.top.findNode("buttons")
     m.hint = m.top.findNode("hint")
     m.partyLabel = m.top.findNode("partyLabel")
+    m.chapterLabel = m.top.findNode("chapterTitle")
     m.panel = m.top.findNode("actionPanel")
     m.title.font.size = 54
     m.pauseTitle.font.size = 64
@@ -163,6 +164,9 @@ sub onInfo()
     m.resumeAt = ToInt(info.resumeAt, 0)
     m.resumeDone = m.resumeAt <= 0
     m.fallbackDur = 0
+    m.chapters = []
+    m.chapterTitleText = ""
+    if m.chapterLabel <> invalid then m.chapterLabel.text = ""
     if not Bool_Of(info.isSeries, false) then m.fallbackDur = runtimeOf(Str_Of(info.metaLine))
     m.clock.visible = Bool_Of(info.clock, true)
     m.ends.visible = Bool_Of(info.clock, true)
@@ -402,14 +406,18 @@ end sub
 
 sub buildButtons(isSeries as boolean)
     m.buttonsGroup.removeChildrenIndex(m.buttonsGroup.getChildCount(), 0)
+    m.isSeries = isSeries
     defs = [
         { id: "play", icon: "pkg:/images/ic_pause.png", hint: L("Pausa") }
         { id: "subs", icon: "pkg:/images/ic_subs.png", hint: L("Subtítulos") }
         { id: "audio", icon: "pkg:/images/ic_audio.png", hint: "Audio" }
-        { id: "sources", icon: "pkg:/images/ic_sources.png", hint: L("Fuentes") }
-        { id: "screen", icon: "pkg:/images/ic_aspect.png", hint: L("Pantalla") }
-        { id: "switch", icon: "pkg:/images/ic_switch.png", hint: L("Cambiar forma de abrir") }
     ]
+    if type(m.chapters) = "roArray" and m.chapters.Count() >= 2
+        defs.Push({ id: "chapters", icon: "pkg:/images/ic_episodes.png", hint: L("Capítulos") })
+    end if
+    defs.Push({ id: "sources", icon: "pkg:/images/ic_sources.png", hint: L("Fuentes") })
+    defs.Push({ id: "screen", icon: "pkg:/images/ic_aspect.png", hint: L("Pantalla") })
+    defs.Push({ id: "switch", icon: "pkg:/images/ic_switch.png", hint: L("Cambiar forma de abrir") })
     if isSeries
         defs.Push({ id: "next", icon: "pkg:/images/ic_next.png", hint: L("Siguiente episodio") })
         defs.Push({ id: "episodes", icon: "pkg:/images/ic_episodes.png", hint: L("Episodios") })
@@ -1125,6 +1133,8 @@ sub activate(id as string)
         openSubs()
     else if id = "audio"
         openAudio()
+    else if id = "chapters"
+        openChapters()
     else if id = "sources"
         openSources()
     else if id = "screen"
@@ -1404,6 +1414,51 @@ sub openScreen()
     openPanel("screen", L("Pantalla"), [{ id: "0", label: L("Entendido") }], [""], 0, Screen_Hint(false))
 end sub
 
+sub openChapters(focusIdx = -1 as integer)
+    chs = m.chapters
+    if type(chs) <> "roArray" or chs.Count() < 2 then return
+    current = Ch_ChapterIndexAt(chs, Int(settledPosition() * 1000.0 + 0.5))
+    m.chaptersPanelIndex = current
+    focus = current
+    if focusIdx >= 0 and focusIdx < chs.Count() then focus = focusIdx
+    items = []
+    values = []
+    for i = 0 to chs.Count() - 1
+        ch = chs[i]
+        title = Str_Of(ch.title).Trim()
+        if title = "" then title = L("Capítulo ") + (i + 1).ToStr()
+        items.Push({
+            id: i.ToStr()
+            label: title
+            badge: Fmt_Time(Int(ch.startMs / 1000.0))
+            checked: i = current
+        })
+        values.Push("ch:" + i.ToStr())
+    end for
+    openPanel("chapters", L("Capítulos"), items, values, focus, L("Elige un capítulo"), "close")
+end sub
+
+sub Player_OnChaptersChanged()
+    if m.top.info = invalid then return
+    idx = ToInt(m.index, 0)
+    buildButtons(Bool_Of(m.top.info.isSeries, false))
+    if idx >= 0 and idx < m.buttons.Count() then m.index = idx
+    paintButtons()
+    if m.panel <> invalid and m.panel.visible and m.panelKind = "chapters"
+        Player_RefreshChaptersPanel(settledPosition())
+    end if
+end sub
+
+sub Player_RefreshChaptersPanel(at0 as float)
+    if m.panel = invalid or not m.panel.visible or m.panelKind <> "chapters" then return
+    chs = m.chapters
+    if type(chs) <> "roArray" or chs.Count() < 2 then return
+    idx = Ch_ChapterIndexAt(chs, Int(at0 * 1000.0 + 0.5))
+    if ToInt(m.chaptersPanelIndex, -1) = idx then return
+    focus = ToInt(m.panel.focusIndex, 0)
+    openChapters(focus)
+end sub
+
 sub onSrcPanel()
     r = m.srcPanel.result
     m.srcPanel.visible = false
@@ -1535,6 +1590,10 @@ sub choosePanel(index as integer)
             m.top.event = { type: "source", index: index, position: Int(settledPosition()) }
             return
         end if
+    else if m.panelKind = "chapters"
+        if Left(value, 3) = "ch:"
+            Ex_SeekToChapter(ToInt(Mid(value, 4), -1))
+        end if
     end if
     closePanel()
 end sub
@@ -1647,6 +1706,10 @@ end sub
 
 sub onUnmount()
     m.unmounted = true
+    try
+        Ex_StopChapters()
+    catch e
+    end try
     try
         if m.hideTimer <> invalid then m.hideTimer.control = "stop"
         if m.pauseTimer <> invalid then m.pauseTimer.control = "stop"

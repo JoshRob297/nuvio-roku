@@ -362,7 +362,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         m.index = m.index + m.visibleRows
         if m.index > m.items.Count() - 1 then m.index = m.items.Count() - 1
         paint()
-    else if key = "OK" and m.index < m.items.Count()
+    else if (key = "OK" or key = "play") and m.index < m.items.Count()
         m.top.chosen = Sheet_Str(m.items[m.index].id)
     end if
     return true

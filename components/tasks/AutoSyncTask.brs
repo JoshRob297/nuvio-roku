@@ -308,15 +308,173 @@ sub AsTmp_CacheSet(key as string, offsetMs as longinteger, scale as double)
     end try
 end sub
 
+function AsTmp_NowSec() as integer
+    now = 0
+    try
+        now = CreateObject("roDateTime").AsSeconds()
+    catch e
+        now = 0
+    end try
+    return now
+end function
+
+function AsTmp_ChaptersCacheMap() as object
+    raw = invalid
+    try
+        raw = St_ReadFile("chapters_cache")
+    catch e
+        raw = invalid
+    end try
+    map = {}
+    if type(raw) = "roAssociativeArray" then map.Append(raw)
+    return map
+end function
+
+function AsTmp_ChaptersCacheGet(key as string) as dynamic
+    map = AsTmp_ChaptersCacheMap()
+    if not map.DoesExist(key) then return invalid
+    cached = map[key]
+    if not Ch_CacheValid(cached, AsTmp_NowSec()) then return invalid
+    return cached.ch
+end function
+
+sub AsTmp_ChaptersCacheSet(key as string, chapters as object)
+    if type(chapters) <> "roArray" or chapters.Count() = 0 then return
+    now = AsTmp_NowSec()
+    map = AsTmp_ChaptersCacheMap()
+    if now > 0
+        for each k in map.Keys()
+            if not Ch_CacheValid(map[k], now) then map.Delete(k)
+        end for
+    end if
+    map[key] = { ch: chapters, t: now }
+    while map.Count() > 60
+        oldest = ""
+        oldestAt = 2147483647
+        for each k in map
+            at = 0
+            if type(map[k]) = "roAssociativeArray" then at = ToInt(map[k].t, 0)
+            if at < oldestAt
+                oldestAt = at
+                oldest = k
+            end if
+        end for
+        if oldest = "" then exit while
+        map.Delete(oldest)
+    end while
+    try
+        St_WriteFile("chapters_cache", map)
+    catch e
+    end try
+end sub
+
+' Modo ligero de solo-capitulos: cabecera/Tracks/Chapters (MKV) o moov/chpl (MP4).
+sub executeChapters(t0 as object)
+    streamUrl = Str_Of(m.top.streamUrl).Trim()
+    prof = Perf_Profile()
+    budget = Sub_ChaptersBudgetFor(prof)
+    out = { ok: false, chapters: [], reason: "init", source: "network", ms: 0, stats: {} }
+    if Bool_Of(m.top.cancel, false)
+        out.reason = "cancelled"
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("chapters reject reason=cancelled ms=" + out.ms.ToStr())
+        m.top.result = out
+        return
+    end if
+    if streamUrl = ""
+        out.reason = "invalid_input"
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("chapters reject reason=invalid_input ms=" + out.ms.ToStr())
+        m.top.result = out
+        return
+    end if
+    rj = Sub_UrlRejectReason(streamUrl)
+    if rj <> ""
+        out.reason = rj
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("chapters reject reason=" + rj + " ms=" + out.ms.ToStr())
+        m.top.result = out
+        return
+    end if
+    key = Ch_CacheKey(streamUrl)
+    cached = AsTmp_ChaptersCacheGet(key)
+    if cached <> invalid
+        out.ok = true
+        out.chapters = cached
+        out.reason = "ok"
+        out.source = "cache"
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("chapters ok count=" + cached.Count().ToStr() + " ms=" + out.ms.ToStr() + " source=cache")
+        m.top.result = out
+        return
+    end if
+    Dbg_Log("chapters start host=" + AsTmp_Host(streamUrl) + " profile=" + prof)
+    src = {
+        mem: false
+        url: streamUrl
+        size: 0&
+        win: budget.win
+        probeLen: budget.probeBytes
+        probeTimeoutMs: budget.probeTimeoutMs
+        maxReq: budget.maxReq
+        maxBytes: budget.maxBytes
+        maxClusters: 0
+        timeoutMs: budget.timeoutMs
+        reqCount: 0
+        bytesUsed: 0
+        httpReq: 0
+        httpHeaders: AsTmp_HeadersMap(m.top.streamHeaders)
+        headers: {}
+        err: ""
+        cancelled: false
+    }
+    pref = Str_Of(m.top.prefLang).Trim()
+    if pref <> "" then src.prefLangs = [pref]
+    if not AsTmp_Open(src)
+        reason = Str_Of(src.err)
+        if reason = "" then reason = "range_open_failed"
+        out.reason = reason
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("chapters reject reason=" + reason + " ms=" + out.ms.ToStr() + " req=" + ToInt(src.httpReq, 0).ToStr())
+        m.top.result = out
+        return
+    end if
+    parsed = Sub_ParseChapters(src)
+    elapsed = Int(t0.TotalMilliseconds())
+    out.ms = elapsed
+    out.stats = { requests: ToInt(src.httpReq, 0), bytes: ToInt(src.bytesUsed, 0) }
+    chapters = parsed.chapters
+    if type(chapters) <> "roArray" then chapters = []
+    if Bool_Of(parsed.ok, false) and chapters.Count() > 0
+        out.ok = true
+        out.chapters = chapters
+        out.reason = "ok"
+        AsTmp_ChaptersCacheSet(key, chapters)
+        Dbg_Log("chapters ok count=" + chapters.Count().ToStr() + " ms=" + elapsed.ToStr() + " req=" + ToInt(src.httpReq, 0).ToStr())
+    else
+        reason = Str_Of(parsed.reason)
+        if reason = "" then reason = "no_chapters"
+        out.ok = false
+        out.chapters = []
+        out.reason = reason
+        Dbg_Log("chapters reject reason=" + reason + " ms=" + elapsed.ToStr() + " req=" + ToInt(src.httpReq, 0).ToStr())
+    end if
+    m.top.result = out
+end sub
+
 sub execute()
     t0 = CreateObject("roTimespan")
+    if LCase(Str_Of(m.top.mode).Trim()) = "chapters"
+        executeChapters(t0)
+        return
+    end if
     subUrl = Str_Of(m.top.subUrl).Trim()
     streamUrl = Str_Of(m.top.streamUrl).Trim()
     cues = m.top.subCues
     if type(cues) <> "roArray" then cues = []
     prof = Perf_Profile()
     budget = Sub_BudgetFor(prof)
-    out = { ok: false, applied: false, offsetMs: 0&, scale: 1.0, confidence: 0.0, reason: "init", cues: [], info: {}, source: "network", ms: 0 }
+    out = { ok: false, applied: false, offsetMs: 0&, scale: 1.0, confidence: 0.0, reason: "init", cues: [], chapters: [], chaptersReason: "", info: {}, source: "network", ms: 0 }
     if Bool_Of(m.top.cancel, false)
         out.reason = "cancelled"
         out.ms = Int(t0.TotalMilliseconds())
@@ -355,6 +513,11 @@ sub execute()
         out.cues = newCues
         out.source = "cache"
         out.info = { source: "cache" }
+        chCached = AsTmp_ChaptersCacheGet(Ch_CacheKey(streamUrl))
+        if chCached <> invalid
+            out.chapters = chCached
+            out.chaptersReason = ""
+        end if
         out.ms = Int(t0.TotalMilliseconds())
         Dbg_Log("sub autosync cache hit offset=" + offMs.ToStr() + " scale=" + sc.ToStr() + " ms=" + out.ms.ToStr())
         Dbg_Log("sub autosync apply offset=" + offMs.ToStr() + " scale=" + sc.ToStr() + " ms=" + out.ms.ToStr() + " source=cache")
@@ -389,7 +552,19 @@ sub execute()
         m.top.result = out
         return
     end if
+    pref = Str_Of(m.top.prefLang).Trim()
+    if pref <> "" then src.prefLangs = [pref]
     parsed = Sub_Parse(src)
+    chList = parsed.chapters
+    if type(chList) = "roArray" and chList.Count() > 0
+        out.chapters = chList
+        out.chaptersReason = ""
+        AsTmp_ChaptersCacheSet(Ch_CacheKey(streamUrl), chList)
+        Dbg_Log("chapters ok count=" + chList.Count().ToStr() + " ms=" + Int(t0.TotalMilliseconds()).ToStr())
+    else
+        out.chapters = []
+        out.chaptersReason = "no_chapters"
+    end if
     if not Bool_Of(parsed.ok, false)
         reason = Str_Of(parsed.reason)
         if reason = "" then reason = "parse_failed"

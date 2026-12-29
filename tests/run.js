@@ -515,10 +515,12 @@ const suites = [
   { name: "test_playback_failover.brs", files: [...core, p("components/Streams.brs"), p("components/Playback.brs"), assertLib, mocks] },
   { name: "test_continue_cache.brs", files: [...corePure, p("components/Content.brs"), assertLib] },
   { name: "test_i18n_service.brs", files: [...core, p("components/Store.brs"), assertLib] },
-  { name: "test_subtitle_sync.brs", files: [...core, p("components/Store.brs"), p("components/views/PlayerExtras.brs"), assertLib] },
+  { name: "test_subtitle_sync.brs", files: [...core, p("components/core/ChapterSkip.brs"), p("components/Store.brs"), p("components/views/PlayerExtras.brs"), assertLib] },
   { name: "test_subtitle_container.brs", files: [...corePure, p("components/core/SubtitleContainer.brs"), assertLib] },
   { name: "test_subtitle_autosync.brs", files: [...corePure, p("components/core/SubtitleAutoSync.brs"), assertLib] },
   { name: "test_phase6a.brs", files: [...core, p("components/Store.brs"), assertLib] },
+  { name: "test_chapters.brs", files: [...corePure, p("components/core/SubtitleContainer.brs"), p("components/core/ChapterSkip.brs"), assertLib] },
+  { name: "test_chapter_skip.brs", files: [...corePure, p("components/core/ChapterSkip.brs"), assertLib] },
 ];
 
 function runSuite(suite) {

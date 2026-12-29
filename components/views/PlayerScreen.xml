@@ -39,6 +39,7 @@
     <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
+    <script type="text/brightscript" uri="pkg:/components/core/ChapterSkip.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilApp.brs" />
     <script type="text/brightscript" uri="pkg:/components/Ink.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/PlayerScreen.brs" />
@@ -80,6 +81,7 @@
             <Poster width="1920" height="220" uri="pkg:/images/player_top.png" loadDisplayMode="scaleToFill" />
             <Label id="clock" translation="[1100,56]" width="700" horizAlign="right" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" />
             <Label id="partyLabel" visible="false" translation="[120,64]" width="900" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" />
+            <Label id="chapterTitle" translation="[120,98]" width="900" font="font:SmallBoldSystemFont" color="0xD0D0D8FF" />
             <Label id="ends" translation="[1100,100]" width="700" horizAlign="right" font="font:SmallestSystemFont" color="0xC4C4CEFF" />
             <Poster translation="[0,520]" width="1920" height="560" uri="pkg:/images/player_bottom.png" loadDisplayMode="scaleToFill" />
             <Poster id="logo" translation="[120,700]" width="460" height="120" loadDisplayMode="scaleToFit" loadWidth="620" loadHeight="200" />

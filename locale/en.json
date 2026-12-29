@@ -1385,5 +1385,8 @@
  "No se pudieron copiar los ajustes": "Could not copy settings",
  "Int\u00e9ntalo de nuevo.": "Try again.",
  "Siempre fondo con logo en p\u00f3sters horizontales": "Always backdrop with logo for landscape posters",
- "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "On landscape posters, uses the title backdrop with its logo instead of the landscape poster. If there is no logo, shows the title."
+ "En p\u00f3sters horizontales usa el fondo del t\u00edtulo con su logo en lugar del p\u00f3ster horizontal. Si no hay logo, muestra el t\u00edtulo.": "On landscape posters, uses the title backdrop with its logo instead of the landscape poster. If there is no logo, shows the title.",
+ "Cap\u00edtulos": "Chapters",
+ "Cap\u00edtulo ": "Chapter ",
+ "Elige un cap\u00edtulo": "Choose a chapter"
 }
