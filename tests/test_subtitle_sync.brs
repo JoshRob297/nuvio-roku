@@ -92,9 +92,12 @@ sub main()
     check("autosync badge offset", Ex_AutoSyncText(), "AutoSync -1500 ms")
     m.syncStatus = "applied"
     m.syncOffsetMs = 250
-    m.syncScale = 1.0427
+    m.syncScale = 25.0 / 23.976
     contains("autosync badge escala", Ex_AutoSyncText(), "AutoSync +250 ms")
     contains("autosync badge x", Ex_AutoSyncText(), "x1.0427")
+    check("autosync badge escala compacta", Len(Ex_AutoSyncText()) <= 30, true)
+    m.syncStatus = "aligned"
+    check("autosync badge aligned vacio", Ex_AutoSyncText(), "")
     m.syncStatus = "applied"
     m.syncOffsetMs = 0
     m.syncScale = 1.0

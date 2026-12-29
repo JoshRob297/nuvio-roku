@@ -68,7 +68,9 @@ function As_Mask(firstBit as integer, lastBit as integer) as integer
 end function
 
 function As_Abort() as boolean
-    return Bool_Of(m.asCancel, false)
+    if Bool_Of(m.asCancel, false) then return true
+    if m.top <> invalid and Bool_Of(m.top.cancel, false) then return true
+    return false
 end function
 
 function As_CueStartMs(cue as object) as double

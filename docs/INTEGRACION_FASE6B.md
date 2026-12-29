@@ -15,16 +15,19 @@ Documento tecnico: `docs/PHASE6B_CHAPTERS.md`
   con presupuesto ligero (sin clusters/`mdat`) y `Sub_ChaptersBudgetFor`.
 - **AutoSyncTask** (`components/tasks/AutoSyncTask.brs/.xml`): nuevo campo `mode` (`autosync` |
   `chapters`) y `prefLang`; modo ligero solo-capitulos con cache por URL base (`Ch_CacheKey`,
-  TTL 30 dias) y logs acotados; el modo AutoSync propaga `chapters`/`chaptersReason` y alimenta
-  la misma cache.
+  TTL 30 dias) en archivo JSON `chapters_cache` (mismo mecanismo `St_ReadFile`/`St_WriteFile`
+  que `autosync_cache`, archivo separado para no chocar con las 120 entradas de AutoSync) y logs
+  acotados; el modo AutoSync propaga `chapters`/`chaptersReason` y alimenta la cache de capitulos.
 - **Skip derivado de capitulos** (`components/core/ChapterSkip.brs`): puerto de
   `normalizeChapters`/`classifyTitle`/`chaptersSkipIntervals`/`mergeSkipIntervals` con duraciones
   5..240 s (credits hasta 900 s), conversion a tipos del fork (`intro`/`recap`/`outro`/`credits`)
   y merge donde capitulos ganan por categoria, API/AniSkip/introdb rellena huecos y peliculas
   conservan API.
 - **Reproductor**: `PlayerExtras` lanza el Task de capitulos al iniciar reproduccion HTTP
-  directa/seekable, mezcla los intervalos con `m.segments` sin duplicar overlays, muestra el
-  titulo del capitulo actual y aplica capitulos si llegan por AutoSync; `PlayerScreen` agrega
+  directa/seekable (resolviendo `m.video.content.url`/`HttpHeaders` para Debrid con fallback a
+  `Ex_Info`, igual que `Ex_StartAutoSync`), mezcla los intervalos con `m.segments` sin duplicar
+  overlays, muestra el titulo del capitulo actual y aplica capitulos si llegan por AutoSync;
+  `PlayerScreen` agrega
   boton `Capitulos` (solo con >=2) y panel D-pad via `ActionSheet` con OK/Play -> seek y Back ->
   cierre. `ActionSheet` acepta `play` como `OK`. Se limpian observers/task al cerrar/salir.
 - **i18n**: 3 claves nuevas en los 11 locales (`Capítulos`, `Capítulo `, `Elige un capítulo`) y
@@ -52,6 +55,30 @@ Documento tecnico: `docs/PHASE6B_CHAPTERS.md`
 
 ---
 
+## 2b. Reconciliacion con integracion Neon (`ea11afff`)
+
+Se hizo `git merge ea11afff` sobre `JoshRob297/feat-deepseek-autosync` (base `0715d7d5`), con un
+unico conflicto en `components/tasks/AutoSyncTask.brs` (`execute`/init de `out`), resuelto
+conservando ambos lados:
+- se mantiene el despacho `mode="chapters"` al inicio de `execute()` y los campos
+  `chapters`/`chaptersReason` del resultado AutoSync;
+- se mantienen el chequeo temprano de `m.top.cancel` (sin resetearlo en `execute`, tambien en
+  `executeChapters`) y todos los fixes de `ea11afff` en `SubtitleAutoSync`, `SubtitleContainer`
+  y `PlayerExtras` (64-bit `Sub_CtxGet`/topes `el.size`/`stts`, multiples `CueTrackPositions`,
+  rechazo `127.0.0.1`/`localhost`, `AsTmp_Host` sin `user:pass@`, TLS incondicional,
+  `RetainBodyOnError(false)`, `As_Abort` con `m.top.cancel`, cache `autosync_cache` JSON en
+  archivo, coercion `Cdbl`/`As_Round`, estado `aligned` y `scale` a 4 decimales).
+- El cache de capitulos se migro al mismo mecanismo de archivo JSON (`chapters_cache`, separado de
+  `autosync_cache`) usando `St_ReadFile`/`St_WriteFile`, poda TTL 30 dias y tope 60 entradas; no
+  usa `St_Get`/`St_Set` ni `roRegistrySection`. Los topes nuevos de capitulos siguen el patron
+  seguro 64-bit de `ea11afff` (`if el.size < LIMIT& then cnt = ToInt(el.size, 0)`), evitando
+  reintroducir el overflow en archivos >=2 GiB.
+- `Sub_ParseMkv`/`Sub_Parse` conservan channels de subtitulos 5C y agregan `chapters`; los tests
+  de integracion de `ea11afff` (`test_subtitle_container.brs` 97 y `test_subtitle_sync.brs` 52)
+  siguen pasando junto con las suites 6B (52 + 80).
+
+---
+
 ## 3. Validacion ejecutada
 
 Comando: `unset NUVIO_CONFIG_FILE; npm run ci`
@@ -65,13 +92,15 @@ Comando: `unset NUVIO_CONFIG_FILE; npm run ci`
   - Grafo de scripts: OK (`UtilPure` sin dependencias, `UtilApp` con I18n+UtilPure, 53 XML).
   - Fase 3A: 0 `<Video>` en XML, 0 `uiAct`, 0 `Flush()` fuera de `Store.brs`.
   - Fase 3B: `MainScene.xml` 16 scripts (<=16), particiones i18n completas.
-  - Empaquetado: **1,370,321 bytes (1.31 MiB)**, 375 archivos, limite 4 MiB; overlay dummy
+  - Empaquetado: **1,370,916 bytes (1.31 MiB)**, 375 archivos, limite 4 MiB; overlay dummy
     `Config.brs` OK; `components/Config.brs` en git intacto (478 bytes).
-- Suites `brs-node --no-sg`: **20 suites, 1,408 verificaciones**, 0 fallos:
+- Suites `brs-node --no-sg`: **20 suites, 1,420 verificaciones**, 0 fallos:
   - `test_chapters.brs`: 52
   - `test_chapter_skip.brs`: 80
-  - resto de suites previas sin regresiones (incluye `test_subtitle_container.brs` 87,
-    `test_subtitle_autosync.brs` 52, `test_subtitle_sync.brs` 50).
+  - `test_subtitle_container.brs`: 97 (+10 de integracion ea11afff)
+  - `test_subtitle_autosync.brs`: 52
+  - `test_subtitle_sync.brs`: 52 (+2 de integracion ea11afff)
+  - resto de suites previas sin regresiones.
 
 ---
 

@@ -1034,7 +1034,10 @@ function Ex_AutoSyncText() as string
         if off < 0 then signStr = "-"
         txt = "AutoSync " + signStr + Abs(off).ToStr() + " ms"
         sc = m.syncScale
-        if sc <> invalid and Abs(sc - 1.0) > 0.0015 then txt = txt + "  ·  x" + sc.ToStr()
+        if sc <> invalid and Abs(sc - 1.0) > 0.0015
+            scShort = Int(sc * 10000.0 + 0.5) / 10000.0
+            txt = txt + "  ·  x" + scShort.ToStr()
+        end if
         return txt
     end if
     if st = "unavailable" then return L("AutoSync no disponible")
@@ -1157,15 +1160,23 @@ sub Ex_StartChapters()
     m.chapterDurMs = -1
     m.chapterTitleText = ""
     m.chaptersPanelIndex = -1
-    streamUrl = Str_Of(Ex_Info("streamUrl", "")).Trim()
+    streamUrl = ""
+    headers = []
+    if m.video <> invalid and m.video.content <> invalid
+        streamUrl = Str_Of(m.video.content.url).Trim()
+        if type(m.video.content.HttpHeaders) = "roArray" then headers = m.video.content.HttpHeaders
+    end if
+    if streamUrl = ""
+        streamUrl = Str_Of(Ex_Info("streamUrl", "")).Trim()
+        hInfo = Ex_Info("streamHeaders", [])
+        if type(hInfo) = "roArray" then headers = hInfo
+    end if
     if streamUrl = "" then return
     low = LCase(streamUrl)
     if Left(low, 4) <> "http" then return
     if Bool_Of(m.top.pipe, false) or Bool_Of(m.top.tsSource, false) then return
     if Instr(1, low, "127.0.0.1") > 0 or Instr(1, low, "localhost") > 0 then return
     if Instr(1, low, ".m3u8") > 0 or Instr(1, low, ".mpd") > 0 then return
-    headers = Ex_Info("streamHeaders", [])
-    if type(headers) <> "roArray" then headers = []
     pref = Str_Of(Ex_Info("uiLang", "")).Trim()
     task = CreateObject("roSGNode", "AutoSyncTask")
     task.mode = "chapters"
@@ -1286,15 +1297,23 @@ sub Ex_StartAutoSync(track as string, cues as object)
         m.syncStatus = "unavailable"
         return
     end if
-    streamUrl = Str_Of(Ex_Info("streamUrl", "")).Trim()
+    streamUrl = ""
+    headers = []
+    if m.video <> invalid and m.video.content <> invalid
+        streamUrl = Str_Of(m.video.content.url).Trim()
+        if type(m.video.content.HttpHeaders) = "roArray" then headers = m.video.content.HttpHeaders
+    end if
+    if streamUrl = ""
+        streamUrl = Str_Of(Ex_Info("streamUrl", "")).Trim()
+        hInfo = Ex_Info("streamHeaders", [])
+        if type(hInfo) = "roArray" then headers = hInfo
+    end if
     subUrl = Str_Of(track).Trim()
     if Left(LCase(streamUrl), 4) <> "http" or Left(LCase(subUrl), 4) <> "http" then
         m.syncStatus = "unavailable"
         Dbg_Log("sub autosync reject reason=invalid_input no_url")
         return
     end if
-    headers = Ex_Info("streamHeaders", [])
-    if type(headers) <> "roArray" then headers = []
     task = CreateObject("roSGNode", "AutoSyncTask")
     task.streamUrl = streamUrl
     task.streamHeaders = headers
@@ -1348,6 +1367,10 @@ sub Ex_OnAutoSync(event as object)
         else
             m.syncStatus = "unavailable"
         end if
+    else if Bool_Of(r.ok, false)
+        m.syncStatus = "aligned"
+        m.syncOffsetMs = 0
+        m.syncScale = 1.0
     else
         m.syncStatus = "unavailable"
         m.syncOffsetMs = 0

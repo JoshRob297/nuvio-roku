@@ -340,5 +340,35 @@ sub main()
     check("parse presupuesto bytes", rBytes.ok, false)
     check("parse presupuesto bytes reason", rBytes.reason, "budget_bytes")
 
+    ' ---- Integracion 5C: archivos >2 GiB (sin overflow 32-bit en Sub_CtxGet) ----
+    srcBig = TC_Src(ba, "https://cdn.example/big.mkv")
+    srcBig.size = 3000000000&
+    ctxBig = Sub_CtxNew(srcBig)
+    headBig = Sub_CtxGet(ctxBig, 0&, 16)
+    check("ctx >2 GiB devuelve cabecera", headBig <> invalid, true)
+    check("ctx >2 GiB longitud", headBig.Count(), 16)
+    srcBig4 = TC_Src(ba, "https://cdn.example/big4g.mkv")
+    srcBig4.size = 4294967296&
+    ctxBig4 = Sub_CtxNew(srcBig4)
+    headBig4 = Sub_CtxGet(ctxBig4, 0&, 16)
+    check("ctx 4 GiB exacto devuelve cabecera", headBig4 <> invalid, true)
+    check("ctx 4 GiB exacto longitud", headBig4.Count(), 16)
+
+    ' ---- Integracion 5C: CuePoint MKV con multiples CueTrackPositions ----
+    multiCp = TC_El(&hBB, TC_Cat([
+        TC_UintEl(&hB3, 2500),
+        TC_El(&hB7, TC_Cat([TC_UintEl(&hF7, 2), TC_UintEl(&hF1, 100)])),
+        TC_El(&hB7, TC_Cat([TC_UintEl(&hF7, 1), TC_UintEl(&hF1, 200)]))
+    ]))
+    pts = Sub_MkvCuePoints(multiCp, 0, multiCp.Count())
+    check("mkv multi CueTrackPositions cuenta", pts.Count(), 2)
+    check("mkv multi CueTrackPositions pista 1", pts[0].track, 2)
+    check("mkv multi CueTrackPositions pista 2", pts[1].track, 1)
+    check("mkv multi CueTrackPositions tiempo", pts[0].time, 2500&)
+
+    ' ---- Integracion 5C: rechazo rapido de proxies locales ----
+    check("proxy local hlsp rechazado", Sub_UrlRejectReason("http://127.0.0.1:8888/hlsp/p?u=abc"), "hls_unsupported")
+    check("proxy local generico rechazado", Sub_UrlRejectReason("http://127.0.0.1:8888/stream"), "unsupported_stream")
+
     finish()
 end sub

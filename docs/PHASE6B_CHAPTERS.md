@@ -1,7 +1,7 @@
 # Fase 6B: Capitulos de contenedor y skip intervals derivados
 
 - **Rama:** `JoshRob297/feat-deepseek-autosync` (continuacion Fase 5C sobre `JoshRob297/nuvio-roku-integration`).
-- **Alcance:** parseo puro de capitulos en MKV/WebM (EBML `Chapters`) y MP4/MOV (`chpl` dentro de `moov/udta` o `moov/meta`), modo ligero de extraccion en `AutoSyncTask` (sin escanear clusters ni `mdat`), cache por URL base en `Store` (TTL 30 dias), clasificacion de titulos y `mergeSkipIntervals` con prioridad upstream, y panel de capitulos D-pad en el reproductor.
+- **Alcance:** parseo puro de capitulos en MKV/WebM (EBML `Chapters`) y MP4/MOV (`chpl` dentro de `moov/udta` o `moov/meta`), modo ligero de extraccion en `AutoSyncTask` (sin escanear clusters ni `mdat`), cache por URL base en archivo JSON `chapters_cache` (mismo mecanismo que `autosync_cache`, TTL 30 dias), clasificacion de titulos y `mergeSkipIntervals` con prioridad upstream, y panel de capitulos D-pad en el reproductor.
 - **Sin TV fisica, sin instalacion, sin push/PR.**
 
 ---
@@ -12,7 +12,7 @@
 Reproductor (PlayerScreen/PlayerExtras, Render Thread)
   |  Ex_OnInfo -> Ex_StartChapters() (solo fuente HTTP directa/seekable, no pipe/tsSource)
   |  AutoSyncTask(mode="chapters", streamUrl, streamHeaders, prefLang) [Task]
-  |    |-- cache Store: Ch_CacheKey(url base sin query) -> {ch:[...], t: now} TTL 30d
+  |    |-- cache JSON `chapters_cache`: Ch_CacheKey(url base sin query) -> {ch:[...], t: now} TTL 30d
   |    |-- AsTmp_Open (sonda 64 KiB / timeout corto) + Sub_ParseChapters(src)
   |    |     |-- MKV: EBML -> Segment -> SeekHead/Chapters -> EditionEntry/ChapterAtom
   |    |     |-- MP4: top-level boxes -> moov -> udta/meta -> chpl
@@ -28,8 +28,10 @@ OK/Play -> Ex_SeekToChapter -> video.seek; Back -> closePanel
 ```
 
 AutoSync de subtitulos (Fase 5C) sigue igual, pero `Sub_Parse` ahora devuelve `chapters` y
-`chaptersReason`; `AutoSyncTask` los propaga en su resultado y los guarda en la misma cache de
-capitulos. Si `Ex_OnAutoSync` recibe capitulos y aun no hay lista, los aplica igual (coste cero).
+`chaptersReason`; `AutoSyncTask` los propaga en su resultado y los guarda en la cache de
+capitulos (`chapters_cache`, archivo JSON separado de `autosync_cache` para no chocar con el
+cache de AutoSync de 120 entradas). Si `Ex_OnAutoSync` recibe capitulos y aun no hay lista, los
+aplica igual (coste cero).
 Si el Task ligero de capitulos falla o la fuente no soporta Range, no se modifica nada: el flujo
 actual de skip/overlay/panel sigue funcionando.
 
@@ -95,7 +97,9 @@ Modificados:
 - Modo AutoSync: agrega `chapters`/`chaptersReason` al resultado aunque el sync de subtitulos se
   rechace (p. ej. sin pista de texto), y alimenta la cache de capitulos.
 - Cache: `Ch_CacheKey(streamUrl)` = `ch_` + hash djb2 31-bit de la URL base sin query/fragment
-  (sin tokens), en `Store` con `{ch, t}`, TTL 30 dias (`Ch_CacheValid`).
+  (sin tokens), en archivo JSON `chapters_cache` (via `St_ReadFile`/`St_WriteFile`, igual que
+  `autosync_cache` de AutoSync pero en archivo separado para no chocar) con `{ch, t}`, TTL 30 dias
+  (`Ch_CacheValid`), poda de expirados y tope 60 entradas (eviccion del mas antiguo).
 - Logs acotados: `chapters launch`, `chapters start host=.. profile=..`,
   `chapters ok count=.. ms=.. [source=cache] [req=..]`, `chapters reject reason=.. ms=.. [req=..]`.
   No se loguean URLs completas ni query strings.
@@ -206,9 +210,12 @@ Resultado CI se registra en `docs/INTEGRACION_FASE6B.md`.
   display. Titulos UTF-8 multibyte se leen byte a byte con `Sub_ReadStr` (igual que el resto de
   parsers): acentos UTF-8 pueden verse como caracteres separados en algunos casos.
 - **Cache**: clave por URL base del video; si cambia el path/archivo, no hay hit. TTL 30 dias; no
-  se guardan listas vacias.
-- **Solo fuentes HTTP directas/seekables**: HLS/DASH/MPEG-TS, proxy local/pipe y `local` no lanzan
-  Task o se rechazan antes de red. Servidores sin 206 -> rechazo limpio (`no_range`, etc.).
+  se guardan listas vacias. `chapters_cache` es archivo JSON separado de `autosync_cache` (mismo
+  mecanismo `St_ReadFile`/`St_WriteFile`, sin tocar `roRegistrySection`).
+- **Solo fuentes HTTP directas/seekables**: HLS/DASH/MPEG-TS, proxy local/pipe (`127.0.0.1`,
+  `localhost`, `/hlsp/`) y `local` no lanzan Task o se rechazan antes de red; `Ex_StartChapters`
+  y `Ex_StartAutoSync` priorizan `m.video.content.url`/`HttpHeaders` (Debrid resuelto por
+  `ProbeTask`) con fallback a `Ex_Info`. Servidores sin 206 -> rechazo limpio (`no_range`, etc.).
 - **Rendimiento low-end**: el Task ligero solo lee cabecera + chapters (<=3 peticiones); en fuentes
   con `Content-Range` lento aplica timeout corto de sonda (2.5-3 s) y no bloquea playback. El
   parseo corre fuera del Render Thread.

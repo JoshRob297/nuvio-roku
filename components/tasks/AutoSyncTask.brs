@@ -13,6 +13,8 @@ function AsTmp_Host(url as string) as string
     if cut > 0 then rest = Left(rest, cut - 1)
     cut = Instr(1, rest, "?")
     if cut > 0 then rest = Left(rest, cut - 1)
+    cut = Instr(1, rest, "@")
+    if cut > 0 then rest = Mid(rest, cut + 1)
     return rest
 end function
 
@@ -110,9 +112,9 @@ function AsTmp_HttpRange(src as object, start as longinteger, endOff as longinte
     t = CreateObject("roUrlTransfer")
     t.SetUrl(src.url)
     t.SetPort(port)
-    t.RetainBodyOnError(true)
+    t.RetainBodyOnError(false)
     t.SetRequest("GET")
-    if LCase(Left(src.url, 6)) = "https:" then t.SetCertificatesFile("common:/certs/ca-bundle.crt")
+    t.SetCertificatesFile("common:/certs/ca-bundle.crt")
     hasUa = false
     if type(src.httpHeaders) = "roAssociativeArray"
         for each k in src.httpHeaders
@@ -240,13 +242,22 @@ function As_RangeRead(src as object, off as longinteger, endOff as longinteger) 
     return r.bytes
 end function
 
-function AsTmp_CacheGet(key as string) as dynamic
-    cached = invalid
+function AsTmp_CacheMap() as object
+    raw = invalid
     try
-        cached = St_Get(key, invalid)
+        raw = St_ReadFile("autosync_cache")
     catch e
-        cached = invalid
+        raw = invalid
     end try
+    map = {}
+    if type(raw) = "roAssociativeArray" then map.Append(raw)
+    return map
+end function
+
+function AsTmp_CacheGet(key as string) as dynamic
+    map = AsTmp_CacheMap()
+    if not map.DoesExist(key) then return invalid
+    cached = map[key]
     if type(cached) <> "roAssociativeArray" then return invalid
     if cached.o = invalid or cached.s = invalid then return invalid
     now = 0
@@ -267,9 +278,32 @@ sub AsTmp_CacheSet(key as string, offsetMs as longinteger, scale as double)
     catch e
         now = 0
     end try
-    rec = { o: offsetMs, s: scale, t: now }
+    map = AsTmp_CacheMap()
+    if now > 0
+        for each k in map.Keys()
+            entry = map[k]
+            if type(entry) <> "roAssociativeArray" or (ToInt(entry.t, 0) > 0 and now - ToInt(entry.t, 0) > 30 * 86400)
+                map.Delete(k)
+            end if
+        end for
+    end if
+    map[key] = { o: offsetMs, s: scale, t: now }
+    while map.Count() > 120
+        oldest = ""
+        oldestAt = 2147483647
+        for each k in map
+            at = 0
+            if type(map[k]) = "roAssociativeArray" then at = ToInt(map[k].t, 0)
+            if at < oldestAt
+                oldestAt = at
+                oldest = k
+            end if
+        end for
+        if oldest = "" then exit while
+        map.Delete(oldest)
+    end while
     try
-        St_Set(key, rec)
+        St_WriteFile("autosync_cache", map)
     catch e
     end try
 end sub
@@ -284,33 +318,69 @@ function AsTmp_NowSec() as integer
     return now
 end function
 
-function AsTmp_ChaptersCacheGet(key as string) as dynamic
-    cached = invalid
+function AsTmp_ChaptersCacheMap() as object
+    raw = invalid
     try
-        cached = St_Get(key, invalid)
+        raw = St_ReadFile("chapters_cache")
     catch e
-        cached = invalid
+        raw = invalid
     end try
+    map = {}
+    if type(raw) = "roAssociativeArray" then map.Append(raw)
+    return map
+end function
+
+function AsTmp_ChaptersCacheGet(key as string) as dynamic
+    map = AsTmp_ChaptersCacheMap()
+    if not map.DoesExist(key) then return invalid
+    cached = map[key]
     if not Ch_CacheValid(cached, AsTmp_NowSec()) then return invalid
     return cached.ch
 end function
 
 sub AsTmp_ChaptersCacheSet(key as string, chapters as object)
     if type(chapters) <> "roArray" or chapters.Count() = 0 then return
-    rec = { ch: chapters, t: AsTmp_NowSec() }
+    now = AsTmp_NowSec()
+    map = AsTmp_ChaptersCacheMap()
+    if now > 0
+        for each k in map.Keys()
+            if not Ch_CacheValid(map[k], now) then map.Delete(k)
+        end for
+    end if
+    map[key] = { ch: chapters, t: now }
+    while map.Count() > 60
+        oldest = ""
+        oldestAt = 2147483647
+        for each k in map
+            at = 0
+            if type(map[k]) = "roAssociativeArray" then at = ToInt(map[k].t, 0)
+            if at < oldestAt
+                oldestAt = at
+                oldest = k
+            end if
+        end for
+        if oldest = "" then exit while
+        map.Delete(oldest)
+    end while
     try
-        St_Set(key, rec)
+        St_WriteFile("chapters_cache", map)
     catch e
     end try
 end sub
 
 ' Modo ligero de solo-capitulos: cabecera/Tracks/Chapters (MKV) o moov/chpl (MP4).
 sub executeChapters(t0 as object)
-    m.top.cancel = false
     streamUrl = Str_Of(m.top.streamUrl).Trim()
     prof = Perf_Profile()
     budget = Sub_ChaptersBudgetFor(prof)
     out = { ok: false, chapters: [], reason: "init", source: "network", ms: 0, stats: {} }
+    if Bool_Of(m.top.cancel, false)
+        out.reason = "cancelled"
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("chapters reject reason=cancelled ms=" + out.ms.ToStr())
+        m.top.result = out
+        return
+    end if
     if streamUrl = ""
         out.reason = "invalid_input"
         out.ms = Int(t0.TotalMilliseconds())
@@ -394,7 +464,6 @@ end sub
 
 sub execute()
     t0 = CreateObject("roTimespan")
-    m.top.cancel = false
     if LCase(Str_Of(m.top.mode).Trim()) = "chapters"
         executeChapters(t0)
         return
@@ -406,6 +475,12 @@ sub execute()
     prof = Perf_Profile()
     budget = Sub_BudgetFor(prof)
     out = { ok: false, applied: false, offsetMs: 0&, scale: 1.0, confidence: 0.0, reason: "init", cues: [], chapters: [], chaptersReason: "", info: {}, source: "network", ms: 0 }
+    if Bool_Of(m.top.cancel, false)
+        out.reason = "cancelled"
+        out.ms = Int(t0.TotalMilliseconds())
+        m.top.result = out
+        return
+    end if
     Dbg_Log("sub autosync start profile=" + prof + " stream=" + AsTmp_Host(streamUrl) + " sub=" + AsTmp_Host(subUrl) + " cues=" + cues.Count().ToStr())
     if streamUrl = "" or subUrl = "" or cues.Count() < 4
         out.reason = "invalid_input"
@@ -425,8 +500,9 @@ sub execute()
     key = As_CacheKey(AsTmp_UrlBase(streamUrl), subUrl)
     cached = AsTmp_CacheGet(key)
     if cached <> invalid
-        offMs = cached.o
-        sc = cached.s
+        offMs = As_Round(Cdbl(cached.o))
+        sc = Cdbl(cached.s)
+        if sc <= 0 then sc = 1.0
         newCues = As_RetimeCues(cues, offMs, sc)
         out.ok = true
         out.applied = true
@@ -443,7 +519,7 @@ sub execute()
             out.chaptersReason = ""
         end if
         out.ms = Int(t0.TotalMilliseconds())
-        Dbg_Log("sub autosync cache hit offset=" + offMs.ToStr() + " scale=1" + " ms=" + out.ms.ToStr())
+        Dbg_Log("sub autosync cache hit offset=" + offMs.ToStr() + " scale=" + sc.ToStr() + " ms=" + out.ms.ToStr())
         Dbg_Log("sub autosync apply offset=" + offMs.ToStr() + " scale=" + sc.ToStr() + " ms=" + out.ms.ToStr() + " source=cache")
         m.top.result = out
         return
