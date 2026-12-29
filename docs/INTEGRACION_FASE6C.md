@@ -58,16 +58,37 @@ Se implemento la paridad ligera con `TrackPreferencesStore` de NuvioTVSmart para
 
 ---
 
-## 4. Validacion local (CI)
+## 4. Validacion local (CI) e integracion final
 
-Comando: `unset NUVIO_CONFIG_FILE; npm run ci` (ejecutado en worktree `gudgeon` con `node_modules` enlazado al workspace de dependencias; symlink no se commitea).
+- **Merge Fase 6C (`--no-ff`):** `ee46da56` (`JoshRob297/feat-track-prefs` en `4cf05e78` sobre `b730c0df`; 0 conflictos).
+- **Docs Fase 6D (cherry-pick de `967c3238`):** `65d09492` (`docs/PHASE6D_EPISODE_MAPPING.md` y `docs/INTEGRACION_FASE6D.md`; 0 conflictos).
+- **Endurecimiento lead de integracion (`fix(integration)`):**
+  - `components/UtilPure.brs`: en `Tp_ScoreExternalSub` se cerro el falso positivo cuando faltaba `name` en un solo lado (exige coincidencia exacta de `name` si no coincide URL ni URL base), se corrigio la prioridad `url` (1000) > `url_base` (800, +50 si tambien coincide `name`) > `name` (600), y se protegieron endpoints con query params (`/download?id=...`) validando idioma y `name` en `url_base`; en `Tp_MatchAudio` se actualiza `bestTrack` al desempatar por indice; en `Tp_SubRestoreAction` se propaga `res.reason` (p. ej. `ambiguous`) en `fallback`.
+  - `components/Playback.brs`: en `onSubsLoaded` se marca `extraSubsLoaded = true` solo cuando termina la tarea activa (`held`), evitando marcarlo prematuramente por una tarea vieja mientras `Subs_ForStream` sigue corriendo.
+  - `components/views/PlayerScreen.brs`: `internalReady` usa `Bool_Of(m.started, false) or (type(allInternal) = "roArray" and allInternal.Count() > 0)` para no bloquear fallback si `availableSubtitleTracks` queda `invalid` tras iniciar; `Player_ManualAudio` asigna `m.video.audioTrack = trackId` sin omitirlo si difiere de `currentAudioTrack`; `applyAudioPreference` registra `reason=unplayable` cuando la pista restaurada no es decodable.
+  - `tests/test_track_prefs.brs`: +7 verificaciones de regresion (152 en total) cubriendo los casos anteriores.
 
-- `bsc`: 0 errores.
-- `bs1140`: 0 `BS1140`, 0 otros errores (`Gate BS1140 OK`).
-- `bslint`: 0 errores; 27 advertencias preexistentes por corrida (54 sumando `bsc`+`bslint`), sin warnings nuevos en archivos tocados.
-- Estaticos: locale 11 archivos, 1395 claves consistentes; ids XML 54 componentes, 445 usos, 0 colisiones; grafo scripts 54 XML, UtilPure sin dependencias, UtilApp con I18n+UtilPure, sin BS1140 ignorado; fase 3A 0 `<Video>` XML, 0 `uiAct`, 0 `Flush` fuera de `Store.brs`; fase 3B `MainScene.xml` 16 scripts, 0 storeFiles/storeIndexReady, i18n particionado; empaquetado 1,416,799 bytes (1.35 MiB) < 4 MiB, overlay `Config.brs` OK.
-- Suites `brs-node --no-sg`: **24 suites, 1,823 verificaciones**, 0 fallos; `test_track_prefs.brs` 145.
-- `npm run package`: paquete OK 1,416,799 bytes, 378 archivos.
+### CI completo (`unset NUVIO_CONFIG_FILE; npm run ci`)
+
+- `bsc`: 0 errores, 27 advertencias BSLINT preexistentes.
+- `bs1140`: `Gate BS1140 OK (0 errores)`.
+- `bslint`: 0 errores, 27 advertencias BSLINT preexistentes (54 sumando `bsc` + `bslint`; 0 warnings nuevos en archivos tocados).
+- Estaticos:
+  - `locale`: 11 archivos, 1,395 claves consistentes con `en.json`.
+  - `ids XML`: 54 componentes, 445 usos (0 colisiones).
+  - `grafo scripts`: 54 XML, `UtilPure` sin dependencias, `UtilApp` con `I18n+UtilPure`, sin `BS1140` ignorado.
+  - `fase 3A`: 0 `<Video>` XML, 0 `uiAct`, 0 `Flush` fuera de `Store.brs`.
+  - `fase 3B`: `MainScene.xml` 16 scripts (<=16), 0 `storeFiles`/`storeIndexReady`, i18n particionado.
+  - `empaquetado` (repo sin secretos): 1,416,835 bytes (1.35 MiB) < 4 MiB, 378 archivos, overlay `Config.brs` OK (478 bytes).
+- Suites unitarias `brs-node --no-sg`: **24 suites, 1,830 verificaciones**, 0 fallos (`test_track_prefs.brs`: 152 verificaciones).
+
+### Paquete local TV (`NUVIO_CONFIG_FILE=/home/sistver/.config/nuvio-roku/Config.brs npm run package:local`)
+
+- **Ruta:** `dist/nuvio-roku.zip`
+- **Archivos:** 378 (overlay `Config.brs` activo, 778 bytes)
+- **Tamano:** `1417054` bytes (1.35 MiB)
+- **SHA-256:** `ce08346bc0d4bd5b688308d4a682a3ab8a7c6243c62e6e8a5b90e324e0b4254e`
+- **TV fisica:** no instalada ni tocada desde este worker (pendiente de instalacion por APi).
 
 ---
 

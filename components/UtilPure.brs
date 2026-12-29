@@ -1435,6 +1435,7 @@ function Tp_MatchAudio(prefRaw as dynamic, tracks as dynamic) as object
         end for
         if chosen < 0 then return { matched: false, index: -1, reason: "ambiguous", trackId: "" }
         bestIdx = chosen
+        bestTrack = Tp_AudioTrackInfo(tracks[chosen], chosen)
         bestReason = "index"
     end if
     if bestReason = "" then bestReason = "index"
@@ -1664,18 +1665,17 @@ function Tp_ScoreExternalSub(p as object, c as object) as object
     else if pUrlBase <> "" and c.urlBase = pUrlBase
         urlBaseMatch = true
     else
-        if p.name <> "" and c.name <> ""
-            if p.name = c.name
-                nameMatch = true
-            else
-                return { score: 0, reason: "" }
-            end if
-        else if p.name = "" and c.name = ""
+        if p.name <> "" and c.name <> "" and p.name = c.name
+            nameMatch = true
+        else
             return { score: 0, reason: "" }
         end if
     end if
-    if not urlMatch and not urlBaseMatch
+    if not urlMatch
         if p.lang <> "" and c.lang <> "" and Tp_LangScore(p.lang, c.lang) <= 0
+            return { score: 0, reason: "" }
+        end if
+        if urlBaseMatch and p.name <> "" and c.name <> "" and p.name <> c.name
             return { score: 0, reason: "" }
         end if
     end if
@@ -1685,10 +1685,11 @@ function Tp_ScoreExternalSub(p as object, c as object) as object
         score = 1000
         reason = "url"
     else if urlBaseMatch
-        score = 600
+        score = 800
+        if p.name <> "" and c.name <> "" and p.name = c.name then score = score + 50
         reason = "url_base"
     else if nameMatch
-        score = 800
+        score = 600
         reason = "name"
     end if
     if p.lang <> "" and c.lang <> ""
@@ -1802,13 +1803,17 @@ function Tp_SubRestoreAction(prefRaw as dynamic, items as dynamic, state as dyna
         if not Bool_Of(ctx.internalReady, true) then return { action: "wait", url: "", type: "internal", reason: "internal_not_ready" }
         res = Tp_MatchSubtitle(p, items)
         if Bool_Of(res.matched, false) then return { action: "select", url: Str_Of(res.url), type: "internal", reason: Str_Of(res.reason) }
-        return { action: "fallback", url: "", type: "internal", reason: "missing" }
+        rReason = Str_Of(res.reason)
+        if rReason = "" then rReason = "missing"
+        return { action: "fallback", url: "", type: "internal", reason: rReason }
     end if
     if typ = "external"
         res = Tp_MatchSubtitle(p, items)
         if Bool_Of(res.matched, false) then return { action: "select", url: Str_Of(res.url), type: "external", reason: Str_Of(res.reason) }
         if not Bool_Of(ctx.extraLoaded, true) then return { action: "wait", url: "", type: "external", reason: "extra_not_loaded" }
-        return { action: "fallback", url: "", type: "external", reason: "missing" }
+        rReason = Str_Of(res.reason)
+        if rReason = "" then rReason = "missing"
+        return { action: "fallback", url: "", type: "external", reason: rReason }
     end if
     return { action: "fallback", url: "", type: typ, reason: "unknown_type" }
 end function

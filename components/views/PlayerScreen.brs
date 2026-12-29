@@ -541,8 +541,10 @@ sub applyAudioPreference()
                 Dbg_Log("track pref audio restore reason=" + Str_Of(res.reason) + " index=" + idx.ToStr())
                 return
             end if
+            Dbg_Log("track pref audio restore fallback=auto reason=unplayable")
+        else
+            Dbg_Log("track pref audio restore fallback=auto reason=" + Str_Of(res.reason))
         end if
-        Dbg_Log("track pref audio restore fallback=auto reason=" + Str_Of(res.reason))
     end if
     m.audioApplied = true
     original = Str_Of(info.originalLang)
@@ -662,7 +664,7 @@ sub Player_ManualAudio(trackId as string)
     m.audioApplied = true
     m.audioFixes = 0
     m.userAudio = trackId
-    if m.video.audioTrack <> trackId then m.video.audioTrack = trackId
+    m.video.audioTrack = trackId
     tracks = m.video.availableAudioTracks
     if type(tracks) = "roArray"
         for i = 0 to tracks.Count() - 1
@@ -993,7 +995,7 @@ sub applySubtitlePreference_Run()
         action = Tp_SubRestoreAction(m.subPref, items, {
             manualChosen: Bool_Of(m.userSubChosen, false)
             done: Bool_Of(m.subPrefDone, false)
-            internalReady: type(allInternal) = "roArray" and (allInternal.Count() > 0 or Bool_Of(m.started, false))
+            internalReady: Bool_Of(m.started, false) or (type(allInternal) = "roArray" and allInternal.Count() > 0)
             extraLoaded: Bool_Of(m.top.extraSubsLoaded, false)
             tracksReady: true
         })

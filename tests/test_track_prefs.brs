@@ -182,6 +182,28 @@ sub main()
     check("sub external pista inexistente", Tp_MatchSubtitle(esub, itemsOtherRelease).matched, false)
     check("sub external no matchea interno", Tp_MatchSubtitle(esub, [items[0]]).matched, false)
 
+    ' Regresion integracion: nombre ausente unilateral no matchea, prioridad url_base > name y /download?id=... no colisiona.
+    itemsNameless = [
+        { sourceType: "addon", url: "https://other.example/z.srt", release: "", langKey: "es", provider: "AddonX", format: "SRT" }
+    ]
+    check("sub external candidato sin nombre no matchea por idioma", Tp_MatchSubtitle(esub, itemsNameless).matched, false)
+    directUrlPref = Tp_SubPrefFromSelected([], "https://sub.example/direct.srt?token=ABC", "")
+    check("sub external pref sin nombre no matchea otra url", Tp_MatchSubtitle(directUrlPref, itemsOtherRelease).matched, false)
+    itemsBaseVsMirror = [
+        { sourceType: "addon", url: "https://mirror.example/other.srt", release: "Release A", langKey: "es", provider: "AddonX", format: "SRT" }
+        { sourceType: "addon", url: "https://sub.example/a.srt?token=REFRESHED", release: "Release A", langKey: "es", provider: "AddonX", format: "SRT" }
+    ]
+    erBasePrio = Tp_MatchSubtitle(esub, itemsBaseVsMirror)
+    check("sub external url_base supera mirror por nombre", erBasePrio.url, "https://sub.example/a.srt?token=REFRESHED")
+    check("sub external url_base prioridad reason", erBasePrio.reason, "url_base")
+    queryPref = Tp_SubPrefExternal({ url: "https://proxy.example/download?id=111", release: "Release A", langKey: "es", provider: "OS", sourceType: "addon" }, 0)
+    queryOtherLang = [{ sourceType: "addon", url: "https://proxy.example/download?id=222", release: "Release A", langKey: "en", provider: "OS" }]
+    queryOtherRel = [{ sourceType: "addon", url: "https://proxy.example/download?id=222", release: "Release B", langKey: "es", provider: "OS" }]
+    check("sub external endpoint query no cruza idioma", Tp_MatchSubtitle(queryPref, queryOtherLang).matched, false)
+    check("sub external endpoint query no cruza release", Tp_MatchSubtitle(queryPref, queryOtherRel).matched, false)
+    srAmbInt = Tp_SubRestoreAction(ambSubPref, itemsOnlyLang, { internalReady: true })
+    check("sub restore propaga reason ambiguous", srAmbInt.reason, "ambiguous")
+
     ' ---- Subtitulos: decision de restauracion, off persistente y manual gana ----
     offPref = Tp_SubPrefOff()
     check("sub restore off", Tp_SubRestoreAction(offPref, items, {}).action, "off")

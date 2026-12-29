@@ -1029,14 +1029,11 @@ sub onSubsLoaded(event as object)
         subs = task.subs
         if subs <> invalid and (subs.Count() > 0 or m.ctx.subs = invalid) then m.ctx.subs = subs
         if better then m.ctx.subsBetter = true
-        if Player_IsOpen()
-            m.player.extraSubs = currentExternalSubs()
-            m.player.extraSubsLoaded = true
-        end if
+        if Player_IsOpen() then m.player.extraSubs = currentExternalSubs()
     end if
     if not held then return
-    if Player_IsOpen() then m.player.extraSubsLoaded = true
     m.subtitleTask = invalid
+    if Player_IsOpen() then m.player.extraSubsLoaded = true
     late = "no"
     if Player_IsOpen() and Bool_Of(m.ctx.subsWaited, false) then late = "si"
     count = 0
