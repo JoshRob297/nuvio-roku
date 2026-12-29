@@ -2396,9 +2396,11 @@ sub scrobble(action as string)
         catch e
         end try
     end if
+    epTitle = ""
+    if type(m.ctx.episodeMeta) = "roAssociativeArray" then epTitle = Str_Of(m.ctx.episodeMeta.name)
     task = CreateObject("roSGNode", "AccountTask")
     task.mode = "scrobble"
-    task.params = { action: action, imdb: m.ctx.imdb, isShow: isSeries(), season: ToInt(m.ctx.epSeason, -1), episode: ToInt(m.ctx.epEpisode, -1), progress: progress }
+    task.params = { action: action, imdb: m.ctx.imdb, isShow: isSeries(), season: ToInt(m.ctx.epSeason, -1), episode: ToInt(m.ctx.epEpisode, -1), progress: progress, metaId: Str_Of(m.ctx.metaId), videoId: Str_Of(m.ctx.videoId), episodeTitle: epTitle, episodeLabel: Str_Of(m.ctx.episodeLabel) }
     task.control = "RUN"
     m.scrobbleTask = task
 end sub

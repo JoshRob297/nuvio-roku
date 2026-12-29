@@ -86,7 +86,38 @@ sub Scrobble_Send(action as string, p as object)
         body.movie = { ids: { imdb: imdb } }
     end if
     if integ.traktToken <> ""
-        Http_Request("POST", "https://api.trakt.tv/scrobble/" + action, Trakt_Headers(integ, true), body, 10000)
+        traktSend = true
+        traktSeason = season
+        traktEpisode = episode
+        if isShow and season > 0 and episode > 0
+            mapped = EpMap_AddonToProvider("trakt", Str_Of(p.metaId), imdb, "", season, episode, Str_Of(p.videoId), Str_Of(p.episodeTitle))
+            st = Str_Of(mapped.status)
+            if st = "unavailable"
+                traktSend = false
+                reason = Str_Of(mapped.reason)
+                if reason = "" then reason = "unavailable"
+                EpMap_SkipLog("trakt", reason)
+            else if st = "mapped"
+                conf = Str_Of(mapped.conf)
+                if conf = "index" or conf = ""
+                    traktSend = false
+                    EpMap_SkipLog("trakt", "index")
+                else
+                    traktSeason = ToInt(mapped.s, season)
+                    traktEpisode = ToInt(mapped.e, episode)
+                end if
+            end if
+        end if
+        if traktSend
+            traktBody = { progress: progress }
+            if isShow
+                traktBody.show = { ids: { imdb: imdb } }
+                traktBody.episode = { season: traktSeason, number: traktEpisode }
+            else
+                traktBody.movie = { ids: { imdb: imdb } }
+            end if
+            Http_Request("POST", "https://api.trakt.tv/scrobble/" + action, Trakt_Headers(integ, true), traktBody, 10000)
+        end if
     end if
     if integ.simklToken <> ""
         Http_Request("POST", Simkl_Url("/scrobble/" + action, integ), { Authorization: "Bearer " + integ.simklToken }, body, 10000)
@@ -1883,21 +1914,61 @@ function NextUp_Fresh(watched as object, busy as object) as object
         seeds.Pop()
     end while
     if seeds.Count() = 0 then return []
+    sources = []
     urls = []
     for each sd in seeds
-        urls.Push("https://v3-cinemeta.strem.io/meta/series/" + sd.id + ".json")
+        rec = EpMap_AddonRecord(sd.id, sd.id, "", false)
+        if rec <> invalid and type(rec.entries) = "roArray" and rec.entries.Count() > 0
+            sources.Push({ sd: sd, cached: true, rec: rec })
+        else
+            sources.Push({ sd: sd, cached: false, rec: invalid })
+            urls.Push("https://v3-cinemeta.strem.io/meta/series/" + sd.id + ".json")
+        end if
     end for
-    results = Http_FetchJsonAll(urls, 15000)
+    results = []
+    if urls.Count() > 0 then results = Http_FetchJsonAll(urls, 15000)
     today = Left(CreateObject("roDateTime").ToISOString(), 10)
     fresh = []
-    for i = 0 to seeds.Count() - 1
-        sd = seeds[i]
-        data = results[i]
-        meta = invalid
-        if type(data) = "roAssociativeArray" then meta = data.meta
-        if type(meta) = "roAssociativeArray" and type(meta.videos) = "roArray"
+    fetchIdx = 0
+    for each src in sources
+        sd = src.sd
+        metaName = ""
+        metaPoster = ""
+        metaBackground = ""
+        videos = invalid
+        if Bool_Of(src.cached, false)
+            rec = src.rec
+            metaName = Str_Of(rec.name)
+            metaPoster = Str_Of(rec.poster)
+            metaBackground = Str_Of(rec.background)
+            videos = []
+            for each e in rec.entries
+                released = ""
+                if ToInt(e.a, 0) > 0
+                    dt = CreateObject("roDateTime")
+                    dt.FromSeconds(ToInt(e.a, 0))
+                    released = Left(dt.ToISOString(), 10)
+                end if
+                vid = Str_Of(e.v)
+                if vid = "" then vid = sd.id + ":" + ToInt(e.s, 0).ToStr() + ":" + ToInt(e.e, 0).ToStr()
+                videos.Push({ id: vid, season: e.s, episode: e.e, name: e.t, released: released, thumbnail: "" })
+            end for
+        else
+            data = invalid
+            if fetchIdx < results.Count() then data = results[fetchIdx]
+            fetchIdx = fetchIdx + 1
+            meta = invalid
+            if type(data) = "roAssociativeArray" then meta = data.meta
+            if type(meta) = "roAssociativeArray" and type(meta.videos) = "roArray"
+                metaName = Str_Of(meta.name)
+                metaPoster = Str_Of(meta.poster)
+                metaBackground = Str_Of(meta.background)
+                videos = meta.videos
+            end if
+        end if
+        if type(videos) = "roArray"
             pick = invalid
-            for each v in meta.videos
+            for each v in videos
                 if type(v) = "roAssociativeArray"
                     vs = ToInt(v.season, 0)
                     ve = ToInt(v.episode, 0)
@@ -1923,7 +1994,7 @@ function NextUp_Fresh(watched as object, busy as object) as object
                 if name <> "" then label = label + "  " + name
                 vid = Str_Of(pick.id)
                 if vid = "" then vid = sd.id + ":" + ps.ToStr() + ":" + pe.ToStr()
-                fresh.Push({ metaId: sd.id, videoId: vid, kind: "series", title: Str_Of(meta.name), poster: Str_Of(meta.poster), background: Str_Of(meta.background), episode: label, thumb: Str_Of(pick.thumbnail), altIds: [vid, sd.id + ":" + ps.ToStr() + ":" + pe.ToStr()], position: 0, duration: 0, nextUp: true, season: ps, ep: pe, updated: sd.at, released: Left(Str_Of(pick.released), 10) })
+                fresh.Push({ metaId: sd.id, videoId: vid, kind: "series", title: metaName, poster: metaPoster, background: metaBackground, episode: label, thumb: Str_Of(pick.thumbnail), altIds: [vid, sd.id + ":" + ps.ToStr() + ":" + pe.ToStr()], position: 0, duration: 0, nextUp: true, season: ps, ep: pe, updated: sd.at, released: Left(Str_Of(pick.released), 10) })
             end if
         end if
     end for

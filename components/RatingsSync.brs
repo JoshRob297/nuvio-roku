@@ -152,10 +152,15 @@ function Watch_Push() as object
         St_WriteFile("trackops_" + pid, [])
         return { ok: true, sent: 0 }
     end if
-    adds = Watch_Body(ops, "add")
-    dels = Watch_Body(ops, "del")
     failed = []
+    mappedCount = 0
+    skippedCount = 0
     for each t in targets
+        stats = { mapped: 0, skipped: 0 }
+        adds = Watch_Body(ops, "add", t, stats)
+        dels = Watch_Body(ops, "del", t, stats)
+        mappedCount = mappedCount + ToInt(stats.mapped, 0)
+        skippedCount = skippedCount + ToInt(stats.skipped, 0)
         ok = true
         for each job in [{ body: dels, remove: true }, { body: adds, remove: false }]
             if job.body.Count() > 0 and ok
@@ -179,10 +184,10 @@ function Watch_Push() as object
         if not ok then failed.Push(t)
     end for
     St_WriteFile("trackops_" + pid, [])
-    return { ok: failed.Count() = 0, failed: failed, sent: ops.Count() }
+    return { ok: failed.Count() = 0, failed: failed, sent: ops.Count(), mapped: mappedCount, skipped: skippedCount }
 end function
 
-function Watch_Body(ops as object, op as string) as object
+function Watch_Body(ops as object, op as string, source = "" as string, stats = invalid as dynamic) as object
     movies = []
     shows = {}
     order = []
@@ -196,28 +201,53 @@ function Watch_Body(ops as object, op as string) as object
                 s = ToInt(o.season, -1)
                 e = ToInt(o.episode, -1)
                 k = LCase(Str_Of(o.kind))
-                if s >= 0 and e > 0
-                    key = Str_Of(o.id).Split(":")[0]
-                    if not shows.DoesExist(key)
-                        shows[key] = { ids: clean, seasons: {} }
-                        order.Push(key)
+                skipOp = false
+                if source = "trakt" and s > 0 and e > 0 and k <> "movie" and k <> "movies"
+                    mapped = EpMap_AddonToProvider("trakt", Str_Of(o.id), Str_Of(ids.imdb), Str_Of(ids.tmdb), s, e, "", "")
+                    st = Str_Of(mapped.status)
+                    if st = "unavailable"
+                        skipOp = true
+                        reason = Str_Of(mapped.reason)
+                        if reason = "" then reason = "unavailable"
+                        EpMap_SkipLog("trakt", reason)
+                        if type(stats) = "roAssociativeArray" then stats.skipped = ToInt(stats.skipped, 0) + 1
+                    else if st = "mapped"
+                        conf = Str_Of(mapped.conf)
+                        if conf = "index" or conf = ""
+                            skipOp = true
+                            EpMap_SkipLog("trakt", "index")
+                            if type(stats) = "roAssociativeArray" then stats.skipped = ToInt(stats.skipped, 0) + 1
+                        else
+                            s = ToInt(mapped.s, s)
+                            e = ToInt(mapped.e, e)
+                            if type(stats) = "roAssociativeArray" then stats.mapped = ToInt(stats.mapped, 0) + 1
+                        end if
                     end if
-                    seasons = shows[key].seasons
-                    sk = s.ToStr()
-                    if not seasons.DoesExist(sk) then seasons[sk] = []
-                    item = { number: e }
-                    if op = "add" then item.watched_at = Watch_Iso(ToInt(o.at, 0))
-                    seasons[sk].Push(item)
-                else if k = "series" or k = "tv" or k = "show"
-                    key = Str_Of(o.id).Split(":")[0]
-                    if not shows.DoesExist(key)
-                        shows[key] = { ids: clean, seasons: {}, whole: true }
-                        order.Push(key)
+                end if
+                if not skipOp
+                    if s >= 0 and e > 0
+                        key = Str_Of(o.id).Split(":")[0]
+                        if not shows.DoesExist(key)
+                            shows[key] = { ids: clean, seasons: {} }
+                            order.Push(key)
+                        end if
+                        seasons = shows[key].seasons
+                        sk = s.ToStr()
+                        if not seasons.DoesExist(sk) then seasons[sk] = []
+                        item = { number: e }
+                        if op = "add" then item.watched_at = Watch_Iso(ToInt(o.at, 0))
+                        seasons[sk].Push(item)
+                    else if k = "series" or k = "tv" or k = "show"
+                        key = Str_Of(o.id).Split(":")[0]
+                        if not shows.DoesExist(key)
+                            shows[key] = { ids: clean, seasons: {}, whole: true }
+                            order.Push(key)
+                        end if
+                    else
+                        item = { ids: clean }
+                        if op = "add" then item.watched_at = Watch_Iso(ToInt(o.at, 0))
+                        movies.Push(item)
                     end if
-                else
-                    item = { ids: clean }
-                    if op = "add" then item.watched_at = Watch_Iso(ToInt(o.at, 0))
-                    movies.Push(item)
                 end if
             end if
         end if

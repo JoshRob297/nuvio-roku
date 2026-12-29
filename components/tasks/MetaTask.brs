@@ -70,7 +70,11 @@ sub execute()
         merged.iptv = iptvRef
         Vod_Link(iptvRef, [Str_Of(merged.imdb), origId])
     end if
+    if LCase(Left(origId, 5)) = "tmdb:" and Str_Of(merged.tmdbId) = "" then merged.tmdbId = Mid(origId, 6).Split(":")[0]
     merged = Str_CleanDeep(merged)
+    if LCase(kind) <> "movie" and type(merged.videos) = "roArray" and merged.videos.Count() > 0
+        EpMap_SaveAddonMeta(merged)
+    end if
     m.top.meta = merged
     if m.top.withComments and Bool_Of(integ.traktComments, true) and Key_TraktId(integ) <> "" and Str_Of(merged.imdb) <> ""
         comments = Trakt_Comments(integ, kind, merged.imdb)
