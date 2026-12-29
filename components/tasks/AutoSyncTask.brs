@@ -318,6 +318,174 @@ function AsTmp_NowSec() as integer
     return now
 end function
 
+' ---------- Cache de subs embebidos extraidos (Fase 5C-2) ----------
+
+function AsTmp_EmbCacheMap() as object
+    raw = invalid
+    try
+        raw = St_ReadFile("embedsub_cache")
+    catch e
+        raw = invalid
+    end try
+    map = {}
+    if type(raw) = "roAssociativeArray" then map.Append(raw)
+    return map
+end function
+
+function AsTmp_EmbCacheGet(key as string) as dynamic
+    map = AsTmp_EmbCacheMap()
+    return Emb_CacheGetFromMap(map, key, AsTmp_NowSec())
+end function
+
+sub AsTmp_EmbCacheSet(key as string, cues as object, info as dynamic)
+    if type(cues) <> "roArray" or cues.Count() = 0 or cues.Count() > 3000 then return
+    now = AsTmp_NowSec()
+    map = AsTmp_EmbCacheMap()
+    if now > 0
+        for each k in map.Keys()
+            rec = map[k]
+            if not Emb_CacheEntryValid(rec, now) then map.Delete(k)
+        end for
+    end if
+    meta = {}
+    if type(info) = "roAssociativeArray"
+        meta = {
+            codec: Str_Of(info.codec)
+            language: Str_Of(info.language)
+            track: ToInt(info.track, 0)
+            kind: Str_Of(info.kind)
+        }
+    end if
+    map[key] = { cues: cues, t: now, info: meta }
+    while map.Count() > 20
+        oldest = ""
+        oldestAt = 2147483647
+        for each k in map
+            at = 0
+            if type(map[k]) = "roAssociativeArray" then at = ToInt(map[k].t, 0)
+            if at < oldestAt
+                oldestAt = at
+                oldest = k
+            end if
+        end for
+        if oldest = "" then exit while
+        map.Delete(oldest)
+    end while
+    try
+        St_WriteFile("embedsub_cache", map)
+    catch e
+    end try
+end sub
+
+' Modo embedded: extrae cues de texto del contenedor y los devuelve en {s,e,t}.
+sub executeEmbedded(t0 as object)
+    streamUrl = Str_Of(m.top.streamUrl).Trim()
+    prof = Perf_Profile()
+    budget = Emb_BudgetFor(prof)
+    out = { ok: false, reason: "init", cues: [], info: {}, track: 0, source: "network", ms: 0, stats: {} }
+    if Bool_Of(m.top.cancel, false)
+        out.reason = "cancelled"
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("emb sub fallback reason=cancelled ms=" + out.ms.ToStr())
+        m.top.result = out
+        return
+    end if
+    if streamUrl = ""
+        out.reason = "invalid_input"
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("emb sub fallback reason=invalid_input ms=" + out.ms.ToStr())
+        m.top.result = out
+        return
+    end if
+    rj = Sub_UrlRejectReason(streamUrl)
+    if rj = "" and Left(LCase(streamUrl), 7) <> "http://" and Left(LCase(streamUrl), 8) <> "https://"
+        rj = "no_range"
+    end if
+    if rj <> ""
+        out.reason = rj
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("emb sub fallback reason=" + rj + " ms=" + out.ms.ToStr())
+        m.top.result = out
+        return
+    end if
+    trackNum = ToInt(m.top.trackNumber, 0)
+    trackIdx = ToInt(m.top.trackIndex, -1)
+    pref = Str_Of(m.top.prefLang).Trim()
+    key = Emb_CacheKey(AsTmp_UrlBase(streamUrl), trackNum, trackIdx, pref)
+    cached = AsTmp_EmbCacheGet(key)
+    if cached <> invalid
+        out.ok = true
+        out.reason = "ok"
+        out.source = "cache"
+        out.cues = cached.cues
+        if type(cached.info) = "roAssociativeArray" then out.info = cached.info
+        out.track = trackNum
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("emb sub loaded cues=" + cached.cues.Count().ToStr() + " ms=" + out.ms.ToStr() + " source=cache")
+        m.top.result = out
+        return
+    end if
+    Dbg_Log("emb sub start host=" + AsTmp_Host(streamUrl) + " profile=" + prof + " track=" + trackNum.ToStr() + " idx=" + trackIdx.ToStr() + " lang=" + pref)
+    src = {
+        mem: false
+        url: streamUrl
+        size: 0&
+        win: budget.win
+        probeLen: budget.probeBytes
+        probeTimeoutMs: budget.probeTimeoutMs
+        maxReq: budget.maxReq
+        maxBytes: budget.maxBytes
+        maxClusters: budget.maxClusters
+        timeoutMs: budget.timeoutMs
+        reqCount: 0
+        bytesUsed: 0
+        httpReq: 0
+        httpHeaders: AsTmp_HeadersMap(m.top.streamHeaders)
+        headers: {}
+        err: ""
+        cancelled: false
+        profile: prof
+        trackNumber: trackNum
+        trackIndex: trackIdx
+    }
+    if pref <> "" then src.prefLangs = [pref]
+    if not AsTmp_Open(src)
+        reason = Str_Of(src.err)
+        if reason = "" then reason = "range_open_failed"
+        out.reason = reason
+        out.ms = Int(t0.TotalMilliseconds())
+        Dbg_Log("emb sub fallback reason=" + reason + " ms=" + out.ms.ToStr() + " req=" + ToInt(src.httpReq, 0).ToStr())
+        m.top.result = out
+        return
+    end if
+    parsed = Emb_Extract(src)
+    elapsed = Int(t0.TotalMilliseconds())
+    out.ms = elapsed
+    out.stats = { requests: ToInt(src.httpReq, 0), bytes: ToInt(src.bytesUsed, 0) }
+    cues = parsed.cues
+    if type(cues) <> "roArray" then cues = []
+    if Bool_Of(parsed.ok, false) and cues.Count() > 0
+        out.ok = true
+        out.reason = "ok"
+        out.cues = cues
+        out.info = parsed.info
+        out.track = trackNum
+        out.source = "network"
+        AsTmp_EmbCacheSet(key, cues, parsed.info)
+        codec = ""
+        if type(parsed.info) = "roAssociativeArray" then codec = Str_Of(parsed.info.codec)
+        Dbg_Log("emb sub loaded cues=" + cues.Count().ToStr() + " ms=" + elapsed.ToStr() + " req=" + ToInt(src.httpReq, 0).ToStr() + " bytes=" + ToInt(src.bytesUsed, 0).ToStr() + " codec=" + codec + " source=network")
+    else
+        reason = Str_Of(parsed.reason)
+        if reason = "" then reason = "no_cues"
+        out.ok = false
+        out.reason = reason
+        out.cues = []
+        Dbg_Log("emb sub fallback reason=" + reason + " ms=" + elapsed.ToStr() + " req=" + ToInt(src.httpReq, 0).ToStr() + " bytes=" + ToInt(src.bytesUsed, 0).ToStr())
+    end if
+    m.top.result = out
+end sub
+
 function AsTmp_ChaptersCacheMap() as object
     raw = invalid
     try
@@ -466,6 +634,10 @@ sub execute()
     t0 = CreateObject("roTimespan")
     if LCase(Str_Of(m.top.mode).Trim()) = "chapters"
         executeChapters(t0)
+        return
+    end if
+    if LCase(Str_Of(m.top.mode).Trim()) = "embedded"
+        executeEmbedded(t0)
         return
     end if
     subUrl = Str_Of(m.top.subUrl).Trim()

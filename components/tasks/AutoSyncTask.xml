@@ -8,6 +8,8 @@
         <field id="subUrl" type="string" />
         <field id="subCues" type="array" />
         <field id="toleranceMs" type="integer" value="300" />
+        <field id="trackNumber" type="integer" value="0" />
+        <field id="trackIndex" type="integer" value="-1" />
         <field id="cancel" type="boolean" value="false" />
         <field id="result" type="assocarray" alwaysNotify="true" />
     </interface>
@@ -17,6 +19,7 @@
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/core/SubtitleContainer.brs" />
+    <script type="text/brightscript" uri="pkg:/components/core/EmbeddedSubs.brs" />
     <script type="text/brightscript" uri="pkg:/components/core/SubtitleAutoSync.brs" />
     <script type="text/brightscript" uri="pkg:/components/core/ChapterSkip.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/AutoSyncTask.brs" />
