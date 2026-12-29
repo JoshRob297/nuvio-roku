@@ -10,8 +10,11 @@ sub execute()
     addons = St_Addons()
     prefs = St_Prefs()
     m.prefs = prefs
-    m.cachePath = "cachefs:/home_" + St_ActiveProfile().id + ".json"
+    pid = St_ActiveProfile().id
+    m.cachePath = "cachefs:/home_" + pid + ".json"
+    m.mCachePath = "cachefs:/manifests_" + pid + ".json"
     cache = Home_ReadCache(addons)
+    manCache = Man_ReadCache(addons)
     cachedManifests = {}
     if cache <> invalid
         for each entry in cache.manifests
@@ -23,97 +26,48 @@ sub execute()
         m.top.catalogs = cache.catalogs
         m.top.early = { rows: cache.rows, cols: true }
     end if
+    if manCache <> invalid and type(manCache.data) = "roArray"
+        for each entry in manCache.data
+            if type(entry) = "roAssociativeArray"
+                base = Str_Of(entry.base)
+                if not cachedManifests.DoesExist(base) then cachedManifests[base] = entry
+            end if
+        end for
+    end if
+    now = St_Now()
+    freshMan = Http_SwrFresh(manCache, now, 21600)
+    if cache <> invalid and Http_SwrFresh(cache, now, 900)
+        Home_ServeCache(cache, addons, prefs)
+        return
+    end if
 
-    manifestUrls = []
-    for each base in addons
-        manifestUrls.Push(Addon_Url(base, "/manifest.json"))
-    end for
-    raw = Http_FetchHook(manifestUrls, 15000, 0, Perf_Slots(8), invalid).data
-
+    initial = []
+    if cache <> invalid and type(cache.manifests) = "roArray" and cache.manifests.Count() > 0
+        initial = cache.manifests
+    else if manCache <> invalid and type(manCache.data) = "roArray" and manCache.data.Count() > 0
+        initial = manCache.data
+    end if
+    usedCache = false
     manifests = []
     failed = 0
-    for i = 0 to addons.Count() - 1
-        man = raw[i]
-        if type(man) = "roAssociativeArray"
-            manifests.Push({
-                base: addons[i]
-                name: Addon_Name(man, addons[i])
-                manifest: {
-                    id: Str_Of(man.id)
-                    name: Str_Of(man.name)
-                    resources: man.resources
-                    types: man.types
-                    idPrefixes: man.idPrefixes
-                }
-                catalogs: Home_SlimCatalogs(man.catalogs)
-                search: Addon_SearchCatalogs(man)
-            })
-        else if cachedManifests.DoesExist(addons[i])
-            manifests.Push(cachedManifests[addons[i]])
-        else
-            failed = failed + 1
-        end if
-    end for
+    if initial.Count() > 0
+        for each base in addons
+            if cachedManifests.DoesExist(base) then manifests.Push(cachedManifests[base])
+        end for
+    end if
+    if manifests.Count() >= addons.Count() and addons.Count() > 0
+        usedCache = true
+    else
+        fetchedMan = Home_FetchManifests(addons, cachedManifests)
+        manifests = fetchedMan.list
+        failed = fetchedMan.failed
+    end if
 
-    all = []
-    seen = {}
-    for each entry in manifests
-        if type(entry.catalogs) = "roArray"
-            for each cat in entry.catalogs
-                if type(cat) = "roAssociativeArray" and IsStr(cat["type"]) and IsStr(cat.id) and Disc_Usable(cat)
-                    key = St_CatalogKey(entry.manifest, entry.base, cat)
-                    if seen.DoesExist(key) then key = key + "|" + all.Count().ToStr()
-                    seen[key] = true
-                    name = Str_Of(cat.name).Trim()
-                    if name = "" then name = cat.id
-                    all.Push({
-                        key: key
-                        name: name
-                        kind: cat["type"]
-                        id: cat.id
-                        addon: entry.name
-                        base: entry.base
-                        hidden: prefs.hidden.DoesExist(key)
-                        status: ""
-                        count: 0
-                        genres: Disc_Genres(cat)
-                        skip: Disc_Skip(cat)
-                        filter: Disc_Filter(cat)
-                        needsExtra: Addon_RequiresExtra(cat)
-                    })
-                end if
-            end for
-        end if
-    end for
-
-    hiddenKeys = prefs.hidden
-    if type(hiddenKeys) <> "roAssociativeArray" then hiddenKeys = {}
-    all.Append(Vod_Catalogs(hiddenKeys))
-    ordered = St_ApplyOrder(all, prefs.order)
-    visible = []
-    urls = []
-    vodShown = 0
-    for each c in ordered
-        if not c.hidden and not Bool_Of(c.needsExtra, false)
-            if c.base = "iptv:"
-                if vodShown < 40
-                    vodShown = vodShown + 1
-                    visible.Push(c)
-                    urls.Push("")
-                end if
-            else
-                visible.Push(c)
-                urls.Push(Addon_ResourceUrl(c.base, "catalog", c.kind, c.id))
-            end if
-        end if
-    end for
-    slim = []
-    for each entry in manifests
-        copy = {}
-        copy.Append(entry)
-        copy.Delete("catalogs")
-        slim.Push(copy)
-    end for
+    lists = Home_Lists(manifests, addons, prefs)
+    ordered = lists.ordered
+    visible = lists.visible
+    urls = lists.urls
+    slim = lists.slim
     m.top.addonCount = addons.Count()
     m.top.failed = failed
     m.top.catalogs = ordered
@@ -138,7 +92,7 @@ sub execute()
         end if
     end for
     hook = Home_OnResult
-    fetched = Http_FetchHook(urls, 30000, prefs.rowSize, Perf_Slots(10), hook)
+    fetched = Http_FetchHook(urls, 10000, prefs.rowSize, Perf_Slots(10), hook)
     for i = 0 to visible.Count() - 1
         if m.rowData[i] = invalid then Home_OnResult(i, fetched.data, fetched.diag)
     end for
@@ -170,17 +124,187 @@ sub execute()
         srv.Append(rows)
         rows = srv
     end if
-    root = Home_Build(rows, prefs, true)
 
-    Home_WriteCache(addons, manifests, ordered, rows)
+    changedManifests = false
+    if usedCache and (manCache = invalid or not freshMan)
+        beforeJson = FormatJson(manifests)
+        refreshed = Home_FetchManifests(addons, cachedManifests)
+        if refreshed.list.Count() > 0
+            if FormatJson(refreshed.list) <> beforeJson
+                manifests = refreshed.list
+                failed = refreshed.failed
+                lists = Home_Lists(manifests, addons, prefs)
+                ordered = lists.ordered
+                slim = lists.slim
+                m.top.catalogs = ordered
+                m.top.failed = failed
+                changedManifests = true
+            end if
+        end if
+    end if
+
+    full = []
     for each entry in manifests
-        if type(entry) = "roAssociativeArray" then entry.Delete("catalogs")
+        copy = {}
+        copy.Append(entry)
+        full.Push(copy)
     end for
+    oldMan = invalid
+    if manCache <> invalid then oldMan = manCache.data
+    if oldMan = invalid or FormatJson(oldMan) <> FormatJson(full)
+        Man_WriteCache(addons, full)
+    end if
+    Home_WriteCacheIfChanged(addons, cache, full, ordered, rows, manifests)
+
     m.top.addonCount = addons.Count()
     m.top.failed = failed
-    m.top.manifests = manifests
+    m.top.manifests = slim
     m.top.catalogs = ordered
+    m.top.content = Home_Build(rows, prefs, true)
+end sub
+
+function Home_ServeCache(cache as object, addons as object, prefs as object) as boolean
+    slim = Home_SlimManifests(cache.manifests)
+    m.top.addonCount = addons.Count()
+    m.top.failed = 0
+    m.top.manifests = slim
+    m.top.catalogs = cache.catalogs
+    if type(cache.rows) <> "roArray" or cache.rows.Count() = 0 then return false
+    root = Home_Build(cache.rows, prefs, true)
+    if root = invalid then return false
     m.top.content = root
+    return true
+end function
+
+function Home_SlimManifests(manifests as dynamic) as object
+    slim = []
+    if type(manifests) <> "roArray" then return slim
+    for each entry in manifests
+        if type(entry) = "roAssociativeArray"
+            copy = {}
+            copy.Append(entry)
+            copy.Delete("catalogs")
+            slim.Push(copy)
+        end if
+    end for
+    return slim
+end function
+
+function Home_FetchManifests(addons as object, fallback as object) as object
+    manifestUrls = []
+    for each base in addons
+        manifestUrls.Push(Addon_Url(base, "/manifest.json"))
+    end for
+    raw = []
+    if manifestUrls.Count() > 0 then raw = Http_FetchHook(manifestUrls, 6000, 0, Perf_Slots(8), invalid).data
+    manifests = []
+    failed = 0
+    for i = 0 to addons.Count() - 1
+        man = raw[i]
+        if type(man) = "roAssociativeArray"
+            manifests.Push({
+                base: addons[i]
+                name: Addon_Name(man, addons[i])
+                manifest: {
+                    id: Str_Of(man.id)
+                    name: Str_Of(man.name)
+                    resources: man.resources
+                    types: man.types
+                    idPrefixes: man.idPrefixes
+                }
+                catalogs: Home_SlimCatalogs(man.catalogs)
+                search: Addon_SearchCatalogs(man)
+            })
+        else if type(fallback) = "roAssociativeArray" and fallback.DoesExist(addons[i])
+            manifests.Push(fallback[addons[i]])
+        else
+            failed = failed + 1
+        end if
+    end for
+    return { list: manifests, failed: failed }
+end function
+
+function Home_Lists(manifests as object, addons as object, prefs as object) as object
+    all = []
+    seen = {}
+    for each entry in manifests
+        if type(entry.catalogs) = "roArray"
+            for each cat in entry.catalogs
+                if type(cat) = "roAssociativeArray" and IsStr(cat["type"]) and IsStr(cat.id) and Disc_Usable(cat)
+                    key = St_CatalogKey(entry.manifest, entry.base, cat)
+                    if seen.DoesExist(key) then key = key + "|" + all.Count().ToStr()
+                    seen[key] = true
+                    name = Str_Of(cat.name).Trim()
+                    if name = "" then name = cat.id
+                    all.Push({
+                        key: key
+                        name: name
+                        kind: cat["type"]
+                        id: cat.id
+                        addon: entry.name
+                        base: entry.base
+                        hidden: prefs.hidden.DoesExist(key)
+                        status: ""
+                        count: 0
+                        genres: Disc_Genres(cat)
+                        skip: Disc_Skip(cat)
+                        filter: Disc_Filter(cat)
+                        needsExtra: Addon_RequiresExtra(cat)
+                    })
+                end if
+            end for
+        end if
+    end for
+    hiddenKeys = prefs.hidden
+    if type(hiddenKeys) <> "roAssociativeArray" then hiddenKeys = {}
+    all.Append(Vod_Catalogs(hiddenKeys))
+    ordered = St_ApplyOrder(all, prefs.order)
+    visible = []
+    urls = []
+    vodShown = 0
+    for each c in ordered
+        if not c.hidden and not Bool_Of(c.needsExtra, false)
+            if c.base = "iptv:"
+                if vodShown < 40
+                    vodShown = vodShown + 1
+                    visible.Push(c)
+                    urls.Push("")
+                end if
+            else
+                visible.Push(c)
+                urls.Push(Addon_ResourceUrl(c.base, "catalog", c.kind, c.id))
+            end if
+        end if
+    end for
+    slim = Home_SlimManifests(manifests)
+    return { ordered: ordered, visible: visible, urls: urls, slim: slim }
+end function
+
+function Man_ReadCache(addons as object) as dynamic
+    if addons.Count() = 0 then return invalid
+    text = ReadAsciiFile(m.mCachePath)
+    cache = Http_SwrDecode(text, addons.Join("|"))
+    if type(cache) <> "roAssociativeArray" then return invalid
+    if type(cache.data) <> "roArray" then return invalid
+    return cache
+end function
+
+sub Man_WriteCache(addons as object, manifests as object)
+    WriteAsciiFile(m.mCachePath, Http_SwrEncode(addons.Join("|"), manifests, St_Now()))
+end sub
+
+sub Home_WriteCacheIfChanged(addons as object, cache as dynamic, full as object, catalogs as object, rows as object, manifests as object)
+    if rows.Count() = 0 then return
+    if cache <> invalid
+        if FormatJson(cache.manifests) = FormatJson(full) and FormatJson(cache.catalogs) = FormatJson(catalogs) and FormatJson(cache.rows) = FormatJson(rows) then return
+    end if
+    fullCopy = []
+    for each entry in full
+        copy = {}
+        copy.Append(entry)
+        fullCopy.Push(copy)
+    end for
+    WriteAsciiFile(m.cachePath, FormatJson({ sig: Home_Signature(addons), at: St_Now(), manifests: fullCopy, catalogs: catalogs, rows: rows }))
 end sub
 
 function Home_SlimCatalogs(list as dynamic) as dynamic
@@ -284,14 +408,15 @@ sub Home_Early(stalled as boolean)
 end sub
 
 function Home_Signature(addons as object) as string
-    return addons.Join("|") + "#" + ToInt(St_Prefs().rowSize, 0).ToStr() + "#" + Str_Of(St_Pref("customPoster"))
+    p = St_Prefs()
+    return addons.Join("|") + "#" + ToInt(p.rowSize, 0).ToStr() + "#" + Str_Of(p.customPoster) + "#" + FormatJson(p.order) + "#" + FormatJson(p.hidden)
 end function
 
 function Home_ReadCache(addons as object) as dynamic
     if addons.Count() = 0 then return invalid
     text = ReadAsciiFile(m.cachePath)
     if text = "" then return invalid
-    cache = ParseJson(text)
+    cache = Http_SafeJsonParse(text)
     if type(cache) <> "roAssociativeArray" then return invalid
     if Str_Of(cache.sig) <> Home_Signature(addons) then return invalid
     if type(cache.rows) <> "roArray" or cache.rows.Count() = 0 then return invalid
@@ -308,7 +433,7 @@ sub Home_WriteCache(addons as object, manifests as object, catalogs as object, r
         copy.Append(entry)
         full.Push(copy)
     end for
-    WriteAsciiFile(m.cachePath, FormatJson({ sig: Home_Signature(addons), manifests: full, catalogs: catalogs, rows: rows }))
+    WriteAsciiFile(m.cachePath, FormatJson({ sig: Home_Signature(addons), at: St_Now(), manifests: full, catalogs: catalogs, rows: rows }))
 end sub
 
 sub Progress_Enrich(manifests as object)
@@ -891,7 +1016,7 @@ function Folder_TraktRaw(req as object, ua as string) as object
     if type(msg) = "roUrlEvent"
         out.code = msg.GetResponseCode()
         out.body = msg.GetString()
-        if out.body <> "" then out.json = ParseJson(out.body)
+        if out.body <> "" then out.json = Http_SafeJsonParse(out.body)
     else
         t.AsyncCancel()
     end if

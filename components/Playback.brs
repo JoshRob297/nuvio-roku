@@ -1,3 +1,39 @@
+function Play_SubsWaitSeconds() as float
+    return 0.6
+end function
+
+function Play_TtffMs(fromMs as integer, toMs as integer) as integer
+    if fromMs < 0 or toMs < 0 then return -1
+    return toMs - fromMs
+end function
+
+sub Metrics_Reset(url as string, switched as boolean)
+    if m.metricClock = invalid then m.metricClock = CreateObject("roTimespan")
+    now = Int(m.metricClock.TotalMilliseconds())
+    if m.ctx <> invalid
+        m.ctx.metrics = { url: url, t0: now, t1: -1, t2: -1, t3: -1, t4: -1, switched: switched, route: "", attempts: 0, logged: false }
+    end if
+end sub
+
+sub Metric_Mark(key as string)
+    if m.ctx = invalid or m.ctx.metrics = invalid then return
+    if m.metricClock = invalid then m.metricClock = CreateObject("roTimespan")
+    m.ctx.metrics[key] = Int(m.metricClock.TotalMilliseconds())
+end sub
+
+sub Metrics_LogPlaying()
+    if m.ctx = invalid or m.ctx.metrics = invalid then return
+    mt = m.ctx.metrics
+    if Bool_Of(mt.logged, false) then return
+    mt.logged = true
+    ttffMs = Play_TtffMs(ToInt(mt["t0"], 0), ToInt(mt["t4"], 0))
+    initMs = Play_TtffMs(ToInt(mt["t2"], 0), ToInt(mt["t4"], 0))
+    probeMs = Play_TtffMs(ToInt(mt["t0"], 0), ToInt(mt["t1"], 0))
+    prefix = "ttff"
+    if Bool_Of(mt.switched, false) then prefix = "ttff-switch"
+    Dbg_Log(prefix + " total=" + ttffMs.ToStr() + "ms probe=" + probeMs.ToStr() + "ms init=" + initMs.ToStr() + "ms route=" + Str_Of(mt.route) + " attempts=" + ToInt(mt.attempts, 0).ToStr() + " " + Stream_Host(Str_Of(mt.url)))
+end sub
+
 sub openDetails(item as object)
     Poster_Stop()
     m.autoCount = 0
@@ -722,7 +758,34 @@ function episodeTitle(v as object) as string
     return name
 end function
 
+sub StopStreamTask()
+    if m.streamTask <> invalid
+        try
+            m.streamTask.unobserveField("batch")
+            m.streamTask.unobserveField("streams")
+        catch e
+            print "STREAM TASK OBS ERROR "; e.message
+        end try
+        m.streamTask.control = "STOP"
+        m.streamTask = invalid
+    end if
+end sub
+
+sub StopSubtitleTask()
+    if m.subtitleTask <> invalid
+        try
+            m.subtitleTask.unobserveField("subs")
+        catch e
+            print "SUBS TASK OBS ERROR "; e.message
+        end try
+        m.subtitleTask.control = "STOP"
+        m.subtitleTask = invalid
+    end if
+end sub
+
 sub fetchStreams()
+    StopStreamTask()
+    StopSubtitleTask()
     ids = m.ctx.videoIds
     if type(ids) <> "roArray" or ids.Count() = 0 then ids = [m.ctx.videoId]
     m.ctx.subs = []
@@ -1023,7 +1086,7 @@ end sub
 sub closeStreams(refocus as boolean)
     m.streamsOpen = false
     m.streamsScreen.visible = false
-    m.streamTask = invalid
+    StopStreamTask()
     m.autoTimer.control = "stop"
     if refocus then focusCurrent()
 end sub
@@ -1084,11 +1147,14 @@ sub playStream(index as integer, startAt as integer)
     streams = m.ctx.streams
     if streams = invalid or index < 0 or index >= streams.Count() then return
     s = streams[index]
+    prevUrl = Str_Of(m.ctx.playingUrl)
+    switched = m.player <> invalid and m.player.visible and prevUrl <> "" and prevUrl <> Str_Of(s.url)
     m.ctx.isTs = false
     m.ctx.sourceIndex = index
     m.ctx.playingUrl = s.url
     m.ctx.playingStream = s
     m.ctx.savedLink = false
+    Metrics_Reset(Str_Of(s.url), switched)
     Dbg_Log("play " + Str_Of(m.ctx.kind) + " " + Str_Of(m.ctx.videoId) + " · " + Str_Of(s.addon) + " · " + Stream_Host(Str_Of(s.url)) + " · " + Str_Of(s.filename))
     Subs_ForStream(s)
     m.ctx.hint = Stream_Format(Str_Of(s.filename))
@@ -1174,13 +1240,17 @@ sub onProbeResult(event as object)
     m.ctx.isTs = r <> invalid and Bool_Of(r.ts, false)
     Pipe_Stop()
     if m.server <> invalid and r <> invalid and Bool_Of(r.ts, false) and Bool_Of(r.ranges, false) and r.size > 1000000
-        if Pipe_Start(src, r.size) then return
+        if Pipe_Start(src, r.size) then
+            Metric_Mark("t1")
+            return
+        end if
         m.server.hls = { url: src, size: r.size, duration: Probe_Duration() }
         m.hlsSerial = ToInt(m.hlsSerial, 0) + 1
         wrapped = [{ url: "http://127.0.0.1:8888/hls.m3u8?v=" + m.hlsSerial.ToStr(), fmt: "hls" }]
         wrapped.Append(m.ctx.attempts)
         m.ctx.attempts = wrapped
     end if
+    Metric_Mark("t1")
     Play_Begin()
 end sub
 
@@ -1200,9 +1270,11 @@ function Probe_Duration() as integer
 end function
 
 sub Play_Begin()
+    if m.ctx.metrics <> invalid and ToInt(m.ctx.metrics["t1"], -1) < 0 then Metric_Mark("t1")
     if ToInt(m.ctx.attempt, 0) = 0 and m.ctx.playingStream <> invalid and m.ctx.pipe = invalid then m.ctx.attempts = Fmt_Prefer(m.ctx.attempts, Str_Of(m.ctx.playingStream.url))
     if m.subtitleTask <> invalid and not Bool_Of(m.ctx.subsWaited, false)
         m.ctx.waitingSubs = true
+        if m.subsWait <> invalid then m.subsWait.duration = Play_SubsWaitSeconds()
         m.subsWait.control = "stop"
         m.subsWait.control = "start"
         return
@@ -1445,6 +1517,18 @@ sub launchAttempt()
     video.content = content
     video.control = "play"
     m.ctx.launchedAt = CreateObject("roTimespan")
+    Metric_Mark("t2")
+    if m.ctx.metrics <> invalid
+        route = "native"
+        lowUrl = LCase(Str_Of(attempt.url))
+        if Bool_Of(attempt.pipe, false) and m.ctx.pipe <> invalid
+            route = "tspipe"
+        else if Instr(1, lowUrl, "127.0.0.1:8888/hlsp/") > 0 or Instr(1, lowUrl, "127.0.0.1:8888/hls.m3u8") > 0
+            route = "hlsp"
+        end if
+        m.ctx.metrics["route"] = route
+        m.ctx.metrics["attempts"] = ToInt(m.ctx.attempt, 0) + 1
+    end if
     if m.stallTimer = invalid
         m.stallTimer = CreateObject("roSGNode", "Timer")
         m.stallTimer.repeat = false
@@ -1890,6 +1974,13 @@ sub onPlayerVideoState()
     m.lastAct = "onPlayerVideoState"
     if not m.player.visible then return
     state = m.playerVideo.state
+    if m.ctx.metrics <> invalid
+        if state = "buffering" and ToInt(m.ctx.metrics["t3"], -1) < 0 then Metric_Mark("t3")
+        if state = "playing" and ToInt(m.ctx.metrics["t4"], -1) < 0
+            Metric_Mark("t4")
+            Metrics_LogPlaying()
+        end if
+    end if
     if state = "playing"
         rememberStream()
         m.ctx.reusedPlay = false
@@ -2159,10 +2250,11 @@ sub closePlayer_Run(save as boolean)
     m.player.active = false
     m.player.visible = false
     m.player.loadStatus = ""
+    StopStreamTask()
+    StopSubtitleTask()
     Pipe_Stop()
     if m.ctx <> invalid and m.ctx.DoesExist("decided") and not Bool_Of(m.ctx.decided, true)
         m.ctx.decided = true
-        m.streamTask = invalid
         m.autoTimer.control = "stop"
     end if
     if m.ctx <> invalid

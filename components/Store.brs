@@ -9,8 +9,176 @@ function St_Big(key as string) as boolean
     return false
 end function
 
+function St_SafeJson(text as string) as dynamic
+    if text = "" then return invalid
+    try
+        return ParseJson(text)
+    catch e
+        return invalid
+    end try
+end function
+
+function St_IsUi() as boolean
+    if St_IsTask() then return false
+    if m.global = invalid then return false
+    return true
+end function
+
+function St_HotFile(name as string) as boolean
+    base = name
+    if Left(base, 4) = "reg_" then base = Mid(base, 5)
+    for each prefix in ["progress_", "library_", "libops_", "syncdirty_", "touched_", "progdel_", "watchops_", "trackops_", "watched_", "subdelay_", "links_", "tprogress_", "tdrop_", "tops_", "tlib_", "searches_", "collectionsraw_", "collections_", "badgefrom_", "names_", "rates_"]
+        if Left(base, Len(prefix)) = prefix then return true
+    end for
+    return base = "cloudSpots" or base = "fmtHosts"
+end function
+
+function St_HasPending(name as string) as boolean
+    if m.stPending = invalid then m.stPending = {}
+    return m.stPending.DoesExist(name)
+end function
+
+function St_PendingValue(name as string) as dynamic
+    if not St_HasPending(name) then return invalid
+    return m.stPending[name]
+end function
+
+sub St_PendingSet(name as string, value as dynamic)
+    if m.stPending = invalid then m.stPending = {}
+    m.stPending[name] = value
+end sub
+
+function St_OpKey(op as object) as string
+    kind = Str_Of(op.op)
+    if kind = "file" or kind = "delete" then return "f:" + Str_Of(op.name)
+    if kind = "reg" or kind = "regdel" then return "r:" + Str_Of(op.key)
+    return kind
+end function
+
+function St_QueueOp(op as object) as integer
+    if m.stOps = invalid then m.stOps = {}
+    if m.stOpKeys = invalid then m.stOpKeys = []
+    if m.stOpCounter = invalid then m.stOpCounter = 0
+    m.stOpCounter = m.stOpCounter + 1
+    op.seq = m.stOpCounter
+    key = St_OpKey(op)
+    if not m.stOps.DoesExist(key) then m.stOpKeys.Push(key)
+    m.stOps[key] = op
+    return m.stOpCounter
+end function
+
+sub St_OpsPrune(applied as integer)
+    if m.stOps = invalid or m.stOpKeys = invalid then return
+    kept = []
+    for each key in m.stOpKeys
+        if m.stOps.DoesExist(key)
+            if ToInt(m.stOps[key].seq, 0) > applied
+                kept.Push(key)
+            else
+                m.stOps.Delete(key)
+            end if
+        end if
+    end for
+    m.stOpKeys = kept
+end sub
+
+function St_StoreTask() as dynamic
+    if m.storeWriteTask <> invalid then return m.storeWriteTask
+    try
+        task = CreateObject("roSGNode", "StoreWriteTask")
+        if task = invalid then return invalid
+        task.control = "RUN"
+        m.storeWriteTask = task
+        return task
+    catch e
+        return invalid
+    end try
+end function
+
+sub St_TaskSend()
+    if St_IsTask() then return
+    if m.stOps = invalid or m.stOps.Count() = 0 then return
+    task = St_StoreTask()
+    if task = invalid
+        ops = []
+        for each key in m.stOpKeys
+            if m.stOps.DoesExist(key) then ops.Push(m.stOps[key])
+        end for
+        if ops.Count() > 0 then StoreWrite_Run({ ops: ops })
+        m.stOps = {}
+        m.stOpKeys = []
+        return
+    end if
+    ack = task.ack
+    if type(ack) = "roAssociativeArray"
+        applied = ToInt(ack.applied, 0)
+        if applied > ToInt(m.stAckApplied, 0)
+            m.stAckApplied = applied
+            St_OpsPrune(applied)
+        end if
+    end if
+    if m.stOps.Count() = 0 then return
+    ops = []
+    maxOp = 0
+    for each key in m.stOpKeys
+        if m.stOps.DoesExist(key)
+            op = m.stOps[key]
+            ops.Push(op)
+            if ToInt(op.seq, 0) > maxOp then maxOp = ToInt(op.seq, 0)
+        end if
+    end for
+    if ops.Count() = 0 then return
+    if m.stOpSeq = invalid then m.stOpSeq = 0
+    m.stOpSeq = m.stOpSeq + 1
+    task.request = { seq: m.stOpSeq, maxOp: maxOp, ops: ops }
+end sub
+
+sub StoreWrite_Run(req as object)
+    if type(req) <> "roAssociativeArray" then return
+    ops = req.ops
+    if type(ops) <> "roArray" then return
+    if m.stApplied = invalid then m.stApplied = {}
+    needFlush = false
+    for each op in ops
+        if type(op) = "roAssociativeArray"
+            kind = Str_Of(op.op)
+            key = St_OpKey(op)
+            seq = ToInt(op.seq, 0)
+            if seq > ToInt(m.stApplied[key], 0)
+                m.stApplied[key] = seq
+                if kind = "file"
+                    St_WriteFileRun(Str_Of(op.name), op.value)
+                else if kind = "delete"
+                    St_DeleteFileRun(Str_Of(op.name))
+                else if kind = "reg"
+                    St_Section().Write(Str_Of(op.key), FormatJson(op.value))
+                    needFlush = true
+                else if kind = "regdel"
+                    sec = St_Section()
+                    if sec.Exists(Str_Of(op.key)) then sec.Delete(Str_Of(op.key))
+                    needFlush = true
+                end if
+            end if
+        end if
+    end for
+    if needFlush and St_IsTask() then St_Section().Flush()
+end sub
+
+sub St_QueueReg(key as string, value as dynamic)
+    St_QueueOp({ op: "reg", key: key, value: value })
+end sub
+
+sub St_QueueRegDelete(key as string)
+    St_QueueOp({ op: "regdel", key: key })
+end sub
+
 function St_Get(key as string, fallback as dynamic) as dynamic
     sec = St_Section()
+    if St_HasPending("reg_" + key)
+        copy = St_PendingValue("reg_" + key)
+        if copy = invalid then return fallback
+        return copy
+    end if
     if not St_Big(key)
         copy = St_ReadFile("reg_" + key)
         if copy <> invalid then return copy
@@ -19,11 +187,16 @@ function St_Get(key as string, fallback as dynamic) as dynamic
         data = St_ReadFile("reg_" + key)
         if data <> invalid then return data
         if not sec.Exists(key) then return fallback
-        legacy = ParseJson(sec.Read(key))
+        legacy = St_SafeJson(sec.Read(key))
         if legacy = invalid then return fallback
         St_WriteFile("reg_" + key, legacy)
-        sec.Delete(key)
-        sec.Flush()
+        if St_IsUi()
+            St_QueueRegDelete(key)
+            St_TaskSend()
+        else
+            sec.Delete(key)
+            sec.Flush()
+        end if
         return legacy
     end if
     hit = St_Memo("get_" + key)
@@ -34,7 +207,7 @@ function St_Get(key as string, fallback as dynamic) as dynamic
     data = invalid
     if sec.Exists(key)
         raw = sec.Read(key)
-        if raw <> "" then data = ParseJson(raw)
+        if raw <> "" then data = St_SafeJson(raw)
     end if
     St_MemoSet("get_" + key, data)
     if data = invalid then return fallback
@@ -42,6 +215,17 @@ function St_Get(key as string, fallback as dynamic) as dynamic
 end function
 
 sub St_Set(key as string, value as dynamic)
+    if St_IsUi()
+        St_WriteFile("reg_" + key, value)
+        if St_Big(key)
+            sec = St_Section()
+            if sec.Exists(key) then St_QueueRegDelete(key)
+        else
+            St_QueueReg(key, value)
+        end if
+        St_TaskSend()
+        return
+    end if
     sec = St_Section()
     if St_Big(key)
         St_WriteFile("reg_" + key, value)
@@ -64,16 +248,16 @@ sub St_Migrate()
 end sub
 
 sub St_Remove(key as string)
-    fs = St_Fs()
-    for each path in St_FilePaths("reg_" + key)
-        if fs = invalid
-            WriteAsciiFile(path, "")
-        else if fs.Exists(path)
-            fs.Delete(path)
-        end if
-    end for
-    St_FileIndexSet("reg_" + key, "")
-    St_Bump("reg_" + key)
+    if St_IsUi()
+        St_PendingSet("reg_" + key, invalid)
+        St_QueueOp({ op: "delete", name: "reg_" + key })
+        St_Bump("reg_" + key)
+        sec = St_Section()
+        if sec.Exists(key) then St_QueueRegDelete(key)
+        St_TaskSend()
+        return
+    end if
+    St_DeleteFileRun("reg_" + key)
     sec = St_Section()
     if sec.Exists(key)
         sec.Delete(key)
@@ -1204,6 +1388,7 @@ sub St_MemoSet(key as string, value as dynamic)
 end sub
 
 function St_ReadFile(name as string) as dynamic
+    if St_HasPending(name) then return St_PendingValue(name)
     ver = St_Ver(St_VerField(name))
     if ver >= 0
         if m.stCache = invalid then m.stCache = {}
@@ -1215,7 +1400,7 @@ function St_ReadFile(name as string) as dynamic
     known = St_FileIndexed(name)
     if known <> ""
         text = ReadAsciiFile(known)
-        if text <> "" then found = ParseJson(text)
+        if text <> "" then found = St_SafeJson(text)
     end if
     if found = invalid
         for each path in St_FilePaths(name)
@@ -1227,7 +1412,7 @@ function St_ReadFile(name as string) as dynamic
                     text = ReadAsciiFile(path)
                 end if
                 if text <> ""
-                    found = ParseJson(text)
+                    found = St_SafeJson(text)
                     if found <> invalid then St_FileIndexSet(name, path)
                 end if
             end if
@@ -1238,6 +1423,15 @@ function St_ReadFile(name as string) as dynamic
 end function
 
 sub St_WriteFile(name as string, value as dynamic)
+    if St_IsUi()
+        St_PendingSet(name, value)
+        if St_HotFile(name)
+            St_QueueOp({ op: "file", name: name, value: value })
+            St_Bump(name)
+            St_TaskSend()
+            return
+        end if
+    end if
     pt = CreateObject("roTimespan")
     St_WriteFileRun(name, value)
     Perf_Log("write " + name, pt)
@@ -1259,6 +1453,19 @@ sub St_WriteFileRun(name as string, value as dynamic)
         end if
     end for
     if done then St_FileIndexSet(name, saved)
+    St_Bump(name)
+end sub
+
+sub St_DeleteFileRun(name as string)
+    fs = St_Fs()
+    for each path in St_FilePaths(name)
+        if fs = invalid
+            WriteAsciiFile(path, "")
+        else if fs.Exists(path)
+            fs.Delete(path)
+        end if
+    end for
+    St_FileIndexSet(name, "")
     St_Bump(name)
 end sub
 
@@ -1364,16 +1571,14 @@ function St_Badges(pid as string) as object
 end function
 
 sub St_ClearBadges(pid as string)
-    fs = St_Fs()
-    for each path in St_FilePaths("badges_" + pid)
-        if fs = invalid
-            WriteAsciiFile(path, "")
-        else
-            fs.Delete(path)
-        end if
-    end for
-    St_FileIndexSet("badges_" + pid, "")
-    St_Bump()
+    if St_IsUi()
+        St_PendingSet("badges_" + pid, invalid)
+        St_QueueOp({ op: "delete", name: "badges_" + pid })
+        St_Bump()
+        St_TaskSend()
+        return
+    end if
+    St_DeleteFileRun("badges_" + pid)
 end sub
 
 function St_Pref(name as string) as dynamic

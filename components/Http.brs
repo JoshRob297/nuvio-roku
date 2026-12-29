@@ -18,6 +18,35 @@ function Http_Transfer(url as string, port as object, ua = "" as string) as obje
     return t
 end function
 
+function Http_SafeJsonParse(text as string) as dynamic
+    if text = "" then return invalid
+    try
+        return ParseJson(text)
+    catch e
+        return invalid
+    end try
+end function
+
+function Http_SwrEncode(sig as string, data as dynamic, at as integer) as string
+    return FormatJson({ sig: sig, at: at, data: data })
+end function
+
+function Http_SwrDecode(text as string, sig as string) as dynamic
+    cache = Http_SafeJsonParse(text)
+    if type(cache) <> "roAssociativeArray" then return invalid
+    if Str_Of(cache.sig) <> sig then return invalid
+    return cache
+end function
+
+function Http_SwrFresh(cache as dynamic, now as integer, ttlSeconds as integer) as boolean
+    if type(cache) <> "roAssociativeArray" then return false
+    if cache.at = invalid then return false
+    age = now - ToInt(cache.at, 0)
+    if age < 0 then age = 0
+    if ttlSeconds < 0 then ttlSeconds = 0
+    return age < ttlSeconds
+end function
+
 function Http_FetchJsonAll(urls as object, timeoutMs as integer) as object
     return Http_Fetch(urls, timeoutMs, 0).data
 end function
@@ -30,7 +59,7 @@ function Http_Fetch(urls as object, timeoutMs as integer, metaLimit as integer) 
     return Http_FetchHook(urls, timeoutMs, metaLimit, 6, invalid)
 end function
 
-function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integer, concurrency as integer, hook as dynamic) as object
+function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integer, concurrency as integer, hook as dynamic, cancelCheck = invalid as dynamic) as object
     data = []
     diag = []
     codes = []
@@ -43,7 +72,21 @@ function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integ
     active = {}
     nextIndex = 0
     clock = CreateObject("roTimespan")
+    cancelled = false
+    if concurrency < 1 then concurrency = 1
     while true
+        if cancelCheck <> invalid
+            stopNow = false
+            try
+                stopNow = cancelCheck()
+            catch e
+                stopNow = false
+            end try
+            if stopNow
+                cancelled = true
+                exit while
+            end if
+        end if
         while active.Count() < concurrency and nextIndex < urls.Count()
             job = urls[nextIndex]
             if type(job) = "roAssociativeArray"
@@ -76,7 +119,7 @@ function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integ
                     if code = 200
                         body = msg.GetString()
                         parsed = invalid
-                        if body <> "" then parsed = Json_Parse(body)
+                        if body <> "" then parsed = Http_SafeJsonParse(body)
                         body = invalid
                         if parsed = invalid
                             diag[job.index] = L("Respuesta no es JSON válido")
@@ -90,12 +133,24 @@ function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integ
                     else
                         diag[job.index] = L("Error HTTP ") + code.ToStr()
                     end if
-                    if hook <> invalid then hook(job.index, data, diag)
+                    if hook <> invalid
+                        try
+                            hook(job.index, data, diag)
+                        catch e
+                            diag[job.index] = L("Error procesando respuesta")
+                        end try
+                    end if
                 end if
             end if
             msg = port.GetMessage()
         end while
-        if hook <> invalid then hook(-1, data, diag)
+        if hook <> invalid
+            try
+                hook(-1, data, diag)
+            catch e
+                print "HTTP HOOK ERROR "; e.message
+            end try
+        end if
         now = clock.TotalMilliseconds()
         for each key in active.Keys()
             if now - active[key].started > timeoutMs
@@ -103,11 +158,23 @@ function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integ
                 diag[active[key].index] = L("Tardó demasiado en responder")
                 index = active[key].index
                 active.Delete(key)
-                if hook <> invalid then hook(index, data, diag)
+                if hook <> invalid
+                    try
+                        hook(index, data, diag)
+                    catch e
+                        print "HTTP HOOK ERROR "; e.message
+                    end try
+                end if
             end if
         end for
     end while
-    return { data: data, diag: diag, codes: codes }
+    if cancelled
+        for each key in active.Keys()
+            active[key].transfer.AsyncCancel()
+            diag[active[key].index] = L("Cancelado")
+        end for
+    end if
+    return { data: data, diag: diag, codes: codes, cancelled: cancelled }
 end function
 
 function Http_TrimMetas(parsed as dynamic, limit as integer) as dynamic
@@ -157,7 +224,7 @@ function Http_Request(method as string, url as string, headers as object, body a
     if type(msg) = "roUrlEvent"
         result.code = msg.GetResponseCode()
         result.body = msg.GetString()
-        if result.body <> "" then result.json = Json_Parse(result.body)
+        if result.body <> "" then result.json = Http_SafeJsonParse(result.body)
     else
         t.AsyncCancel()
     end if
