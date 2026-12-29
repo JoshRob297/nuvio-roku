@@ -239,7 +239,10 @@ function Iptv_HomeCacheRead() as object
     key = "iptv_home_" + Str_Of(St_ActiveProfile().id)
     if not St_FileKnown(key, path) then return invalid
     raw = ReadAsciiFile(path)
-    if raw = "" then return invalid
+    if raw = ""
+        St_FileIndexSet(key, "")
+        return invalid
+    end if
     j = ParseJson(raw)
     if type(j) <> "roAssociativeArray" then return invalid
     if ToInt(j.fmt, 0) <> 1 then return invalid

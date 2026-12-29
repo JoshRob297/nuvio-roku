@@ -160,14 +160,7 @@ sub St_TaskSend()
         m.stOpKeys = []
         return
     end if
-    ack = task.ack
-    if type(ack) = "roAssociativeArray"
-        applied = ToInt(ack.applied, 0)
-        if applied > ToInt(m.stAckApplied, 0)
-            m.stAckApplied = applied
-            St_OpsPrune(applied)
-        end if
-    end if
+    St_PendingSync()
     if m.stOps.Count() = 0 then return
     ops = []
     maxOp = 0
@@ -354,6 +347,7 @@ end sub
 sub St_Remove(key as string)
     if St_IsUi()
         seq = St_QueueOp({ op: "delete", name: "reg_" + key })
+        St_FileIndexSet("reg_" + key, "")
         St_Bump("reg_" + key)
         St_PendingSet("reg_" + key, invalid, seq)
         sec = St_Section()
@@ -1412,6 +1406,16 @@ function St_FilePaths(name as string) as object
     return ["cachefs:/" + name + ".json", "tmp:/" + name + ".json"]
 end function
 
+function St_ReadPaths(name as string) as object
+    return ["tmp:/" + name + ".json", "cachefs:/" + name + ".json"]
+end function
+
+function St_MirrorEligible(key as string) as boolean
+    if key = "" or key = "nuvio_boot_idx" then return false
+    if Left(key, 5) = "home_" or Left(key, 10) = "manifests_" or Left(key, 5) = "iptv_" then return false
+    return true
+end function
+
 function St_Fs() as dynamic
     if m.stFsTried = true then return m.stFs
     m.stFsTried = true
@@ -1453,7 +1457,17 @@ sub St_Bump(name = "" as string)
         m.stTaskWrites = m.stTaskWrites + 1
     end if
     if m.global = invalid or not m.global.hasField(field) then return
-    m.global.setField(field, m.global.getField(field) + 1)
+    nextVer = m.global.getField(field) + 1
+    m.global.setField(field, nextVer)
+    if not St_IsTask() and m.stPending <> invalid
+        appliedNow = ToInt(m.stAckApplied, 0)
+        for each k in m.stPending
+            entry = m.stPending[k]
+            if type(entry) = "roAssociativeArray" and ToInt(entry.seq, 0) > appliedNow and St_VerField(k) = field
+                entry.ver = nextVer
+            end if
+        end for
+    end if
 end sub
 
 function St_IndexMerge(files as dynamic, changes as dynamic) as object
@@ -1484,6 +1498,12 @@ sub St_ApplyFileIndex(changes as dynamic)
         if type(m.stFiles) <> "roAssociativeArray" then m.stFiles = {}
         merged = St_IndexMerge(m.stFiles, changes)
         if merged.changed then m.stFiles = merged.files
+        if m.stIndexScanning = true
+            if type(m.stIndexOverlay) <> "roAssociativeArray" then m.stIndexOverlay = {}
+            for each key in changes
+                m.stIndexOverlay[key] = Str_Of(changes[key])
+            end for
+        end if
         if m.stCache <> invalid
             for each key in changes
                 if m.stCache.DoesExist(key) then m.stCache.Delete(key)
@@ -1512,6 +1532,10 @@ sub St_FileIndexSet(name as string, path as string)
         changes[name] = path
         merged = St_IndexMerge(m.stFiles, changes)
         if merged.changed then m.stFiles = merged.files
+        if m.stIndexScanning = true
+            if type(m.stIndexOverlay) <> "roAssociativeArray" then m.stIndexOverlay = {}
+            m.stIndexOverlay[name] = path
+        end if
     catch e
     end try
 end sub
@@ -1522,6 +1546,25 @@ sub St_IndexSeed(files as dynamic, ready = true as boolean)
     if type(m.stFiles) = "roAssociativeArray" then out.Append(m.stFiles)
     m.stFiles = out
     if ready then m.stIndexReady = true
+end sub
+
+sub St_IndexScanBegin()
+    if St_IsTask() then return
+    m.stIndexScanning = true
+    m.stIndexOverlay = {}
+end sub
+
+sub St_IndexSync(files as dynamic)
+    if St_IsTask() then return
+    out = {}
+    if type(files) = "roAssociativeArray" then out.Append(files)
+    if type(m.stIndexOverlay) = "roAssociativeArray" and m.stIndexOverlay.Count() > 0
+        out = St_IndexMerge(out, m.stIndexOverlay).files
+    end if
+    m.stFiles = out
+    m.stIndexReady = true
+    m.stIndexScanning = false
+    m.stIndexOverlay = invalid
 end sub
 
 sub St_IndexBootRead()
@@ -1597,7 +1640,7 @@ function St_ReadFile(name as string) as dynamic
         end if
     end if
     if found = invalid and (fs <> invalid or not St_IndexReady())
-        for each path in St_FilePaths(name)
+        for each path in St_ReadPaths(name)
             if found = invalid
                 text = ""
                 if fs = invalid
@@ -1635,19 +1678,15 @@ end sub
 sub St_WriteFileRun(name as string, value as dynamic)
     text = FormatJson(value)
     fs = St_Fs()
-    done = false
     saved = ""
     for each path in St_FilePaths(name)
         if WriteAsciiFile(path, text)
-            if not done
-                if fs = invalid or fs.Exists(path)
-                    done = true
-                    saved = path
-                end if
+            if fs = invalid or fs.Exists(path)
+                if saved = "" or Left(path, 5) = "tmp:/" then saved = path
             end if
         end if
     end for
-    if done then St_FileIndexSet(name, saved)
+    if saved <> "" then St_FileIndexSet(name, saved)
     St_Bump(name)
 end sub
 
@@ -1768,6 +1807,7 @@ end function
 sub St_ClearBadges(pid as string)
     if St_IsUi()
         seq = St_QueueOp({ op: "delete", name: "badges_" + pid })
+        St_FileIndexSet("badges_" + pid, "")
         St_Bump()
         St_PendingSet("badges_" + pid, invalid, seq)
         St_TaskSend()

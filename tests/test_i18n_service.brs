@@ -47,6 +47,24 @@ sub main()
     check("St_Fs no crea roFileSystem en UI", St_Fs(), invalid)
     check("file known por indice listo", St_FileKnown("reg_c", "cachefs:/reg_c.json"), true)
     check("file known ausente en UI devuelve false", St_FileKnown("reg_no_existe", "cachefs:/reg_no_existe.json"), false)
+
+    ' ---- Rutas de lectura tmp-first, elegibilidad de mirror y poda de St_IndexSync ----
+    check("read paths prioriza tmp", St_ReadPaths("reg_progress_p1"), ["tmp:/reg_progress_p1.json", "cachefs:/reg_progress_p1.json"])
+    check("mirror elegible reg", St_MirrorEligible("reg_progress_p1"), true)
+    check("mirror elegible watched", St_MirrorEligible("watched_p1"), true)
+    check("mirror excluye home", St_MirrorEligible("home_p1"), false)
+    check("mirror excluye manifests", St_MirrorEligible("manifests_p1"), false)
+    check("mirror excluye iptv", St_MirrorEligible("iptv_home_p1"), false)
+    check("mirror excluye boot idx", St_MirrorEligible("nuvio_boot_idx"), false)
+
+    St_IndexScanBegin()
+    St_FileIndexSet("reg_concurrent", "tmp:/reg_concurrent.json")
+    St_FileIndexSet("reg_deleted", "")
+    St_IndexSync({ reg_kept: "tmp:/reg_kept.json", reg_deleted: "cachefs:/reg_deleted.json" })
+    check("index sync poda entrada obsoleta", St_FileIndexed("reg_c"), "")
+    check("index sync conserva archivo en disco", St_FileIndexed("reg_kept"), "tmp:/reg_kept.json")
+    check("index sync conserva escritura concurrente", St_FileIndexed("reg_concurrent"), "tmp:/reg_concurrent.json")
+    check("index sync respeta borrado concurrente", St_FileIndexed("reg_deleted"), "")
     m.global = invalid
 
     finish()

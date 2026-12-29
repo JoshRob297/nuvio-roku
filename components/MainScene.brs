@@ -731,6 +731,7 @@ end sub
 
 sub Store_RefreshIndex()
     if m.storeIndexTask <> invalid then return
+    St_IndexScanBegin()
     m.storeIndexTask = CreateObject("roSGNode", "StoreIndexTask")
     if m.storeIndexTask = invalid then return
     m.storeIndexTask.observeField("result", "onStoreIndexDone")
@@ -745,7 +746,7 @@ sub onStoreIndexDone()
     r = task.result
     files = {}
     if type(r) = "roAssociativeArray" and type(r.files) = "roAssociativeArray" then files.Append(r.files)
-    St_IndexSeed(files, true)
+    St_IndexSync(files)
     if type(r) = "roAssociativeArray" and Str_Of(r.error) <> "" then Dbg_Log("store index " + Str_Of(r.error))
     St_Bump()
     St_Bump("reg_progress_")
