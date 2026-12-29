@@ -1340,5 +1340,8 @@
  "l\u00edneas": "wierszy",
  "Perfil de dispositivo": "Profil urz\u0105dzenia",
  "Alto": "Wysoki",
- "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Wybiera profil wydajno\u015bci urz\u0105dzenia. Automatycznie wykrywa go na podstawie ekranu, pami\u0119ci i kodek\u00f3w. Limity pami\u0119ci podr\u0119cznej i wsp\u00f3\u0142bie\u017cno\u015bci dzia\u0142aj\u0105 od razu; animowane obrazy i rozszerzone karty mog\u0105 wymaga\u0107 ponownego otwarcia kana\u0142u."
+ "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Wybiera profil wydajno\u015bci urz\u0105dzenia. Automatycznie wykrywa go na podstawie ekranu, pami\u0119ci i kodek\u00f3w. Limity pami\u0119ci podr\u0119cznej i wsp\u00f3\u0142bie\u017cno\u015bci dzia\u0142aj\u0105 od razu; animowane obrazy i rozszerzone karty mog\u0105 wymaga\u0107 ponownego otwarcia kana\u0142u.",
+ "AutoSync de subt\u00edtulos externos": "AutoSync zewn\u0119trznych napis\u00f3w",
+ "Alinea autom\u00e1ticamente el subt\u00edtulo externo con el video usando la pista integrada. No retrasa la reproducci\u00f3n.": "Automatycznie dopasowuje zewn\u0119trzne napisy do wideo na podstawie osadzonej \u015bcie\u017cki. Nie op\u00f3\u017ania odtwarzania.",
+ "AutoSync no disponible": "AutoSync niedost\u0119pny"
 }

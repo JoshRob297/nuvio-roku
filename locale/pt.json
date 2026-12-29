@@ -1340,5 +1340,8 @@
  "l\u00edneas": "linhas",
  "Perfil de dispositivo": "Perfil do dispositivo",
  "Alto": "Alto",
- "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Escolhe o perfil de desempenho do dispositivo. Autom\u00e1tico o detecta pela tela, mem\u00f3ria e codecs. Os limites de cache e concorr\u00eancia aplicam-se na hora; imagens animadas e cart\u00f5es expandidos podem exigir reabrir o canal."
+ "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Escolhe o perfil de desempenho do dispositivo. Autom\u00e1tico o detecta pela tela, mem\u00f3ria e codecs. Os limites de cache e concorr\u00eancia aplicam-se na hora; imagens animadas e cart\u00f5es expandidos podem exigir reabrir o canal.",
+ "AutoSync de subt\u00edtulos externos": "AutoSync de legendas externas",
+ "Alinea autom\u00e1ticamente el subt\u00edtulo externo con el video usando la pista integrada. No retrasa la reproducci\u00f3n.": "Alinha automaticamente a legenda externa ao v\u00eddeo usando a faixa incorporada. N\u00e3o atrasa a reprodu\u00e7\u00e3o.",
+ "AutoSync no disponible": "AutoSync indispon\u00edvel"
 }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="AutoSyncTask" extends="Task">
+    <interface>
+        <field id="streamUrl" type="string" />
+        <field id="streamHeaders" type="array" />
+        <field id="subUrl" type="string" />
+        <field id="subCues" type="array" />
+        <field id="toleranceMs" type="integer" value="300" />
+        <field id="cancel" type="boolean" value="false" />
+        <field id="result" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/services/I18nService.brs" />
+    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
+    <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/core/SubtitleContainer.brs" />
+    <script type="text/brightscript" uri="pkg:/components/core/SubtitleAutoSync.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/AutoSyncTask.brs" />
+</component>

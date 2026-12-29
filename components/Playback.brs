@@ -1467,6 +1467,13 @@ sub showPlayer(index as integer)
     m.player.partyEnabled = true
     m.player.extraSubs = currentExternalSubs()
     m.player.loadDetails = Bool_Of(St_Pref("loadDetails"), true)
+    ps = m.ctx.playingStream
+    streamUrl = ""
+    streamHeaders = []
+    if type(ps) = "roAssociativeArray"
+        streamUrl = Str_Of(ps.url)
+        streamHeaders = Stream_Heads(ps, streamUrl)
+    end if
     m.player.info = {
         title: title
         logo: Logo_Local(m.ctx.logo)
@@ -1499,6 +1506,9 @@ sub showPlayer(index as integer)
         stripSdh: Bool_Of(St_Pref("stripSdh"), false)
         onlyPreferred: Bool_Of(St_Pref("onlyPrefSubs"), false)
         customSubs: Bool_Of(St_Pref("customSubs"), true)
+        autoSyncSubs: Bool_Of(St_Pref("autoSyncSubs"), true)
+        streamUrl: streamUrl
+        streamHeaders: streamHeaders
         badges: Player_Badges()
         subStyle: { size: Str_Of(St_Pref("subSize")), color: Str_Of(St_Pref("subColor")), bg: Str_Of(St_Pref("subBg")), bold: Bool_Of(St_Pref("subBold"), false), edge: Str_Of(St_Pref("subEdge")), offset: ToInt(St_Pref("subOffset"), 0) }
     }

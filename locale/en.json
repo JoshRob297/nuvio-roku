@@ -1340,5 +1340,8 @@
  "l\u00edneas": "lines",
  "Perfil de dispositivo": "Device profile",
  "Alto": "High",
- "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Choose the device performance profile. Automatic detects it from the screen, memory, and codecs. Cache and concurrency budgets apply instantly; animated images and expanded cards may require reopening the channel."
+ "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Choose the device performance profile. Automatic detects it from the screen, memory, and codecs. Cache and concurrency budgets apply instantly; animated images and expanded cards may require reopening the channel.",
+ "AutoSync de subt\u00edtulos externos": "AutoSync for external subtitles",
+ "Alinea autom\u00e1ticamente el subt\u00edtulo externo con el video usando la pista integrada. No retrasa la reproducci\u00f3n.": "Automatically aligns the external subtitle with the video using the embedded track. It does not delay playback.",
+ "AutoSync no disponible": "AutoSync unavailable"
 }

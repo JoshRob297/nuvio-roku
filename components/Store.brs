@@ -1400,6 +1400,7 @@ function St_PlayerDefaults() as object
         stripSdh: false
         onlyPrefSubs: false
         customSubs: true
+        autoSyncSubs: true
         subSize: "normal"
         subColor: "white"
         subBg: "none"
