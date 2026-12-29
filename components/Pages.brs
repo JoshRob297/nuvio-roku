@@ -468,7 +468,7 @@ sub refreshContinueRow_Run()
     while root.getChildCount() > at + oldCount and Cw_IsRow(root.getChild(at + oldCount))
         oldCount = oldCount + 1
     end while
-    if sig = Str_Of(m.cwSig) then return
+    if sig = Str_Of(m.cwSig) and oldCount = ToInt(m.cwRowCount, -1) then return
     rows = Content_ContinueRows(list, prefs)
     style = Str_Of(prefs.cwStyle)
     sameCount = rows.Count() = oldCount

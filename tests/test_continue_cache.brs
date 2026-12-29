@@ -57,9 +57,10 @@ sub main()
     off = {}
     off.Append(prefs)
     off.continueWatching = false
-    check("firma apagada", Cw_SigFrom(list, off, today, watched), "off")
-    check("firma lista invalida", Cw_SigFrom(invalid, prefs, today, watched), "0")
+    check("firma apagada", Cw_SigFrom(list, off, today, watched), "off|")
+    check("firma lista invalida", Cw_SigFrom(invalid, prefs, today, watched), "0|")
     check("firma lista vacia estable", Cw_SigFrom([], prefs, today, watched), Cw_SigFrom([], prefs, today, watched))
+    check("firma cambia perfil", Cw_SigFrom(list, prefs, today, watched, "p1") <> Cw_SigFrom(list, prefs, today, watched, "p2"), true)
 
     cat = []
     cat.Push(entry)

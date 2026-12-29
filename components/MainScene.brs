@@ -702,7 +702,7 @@ sub onSettingsLeaveShell()
 end sub
 
 sub onPlayerEventShell()
-    if m.player = invalid then return
+    if m.player = invalid or Bool_Of(m.playerCleanupPending, false) or not Player_IsOpen() then return
     ev = m.player.event
     kind = ""
     if type(ev) = "roAssociativeArray" then kind = Str_Of(ev.type)
@@ -982,6 +982,8 @@ sub Profile_Enter(pid as string)
         closeDetails(false)
         m.homeRows.content = invalid
         m.homeRows.visible = false
+        m.cwSig = ""
+        m.cwRowCount = -1
         m.area = "page"
         Shell_ShowPage("home")
         if not m.homeRows.isInFocusChain() and not overlayOpen() then Focus_Scene()
@@ -1270,6 +1272,17 @@ sub Home_Show(content as object)
     prefs = St_Prefs()
     m.cwSig = Cw_Signature(St_ProgressView(), prefs)
     m.cwBuiltStyle = Str_Of(prefs.cwStyle)
+    cwCount = 0
+    root = m.homeRows.content
+    if root <> invalid
+        at = 0
+        first = root.getChild(0)
+        if first <> invalid and first.id = "herocar" then at = 1
+        while root.getChildCount() > at + cwCount and Cw_IsRow(root.getChild(at + cwCount))
+            cwCount = cwCount + 1
+        end while
+    end if
+    m.cwRowCount = cwCount
     Perf_Log("Home_Show", pt)
 end sub
 
@@ -1952,6 +1965,7 @@ sub onMemWarning()
     m.posterMap = {}
     m.posterOrder = []
     Shell_CleanupHidden()
+    if m.player <> invalid and Bool_Of(m.playerCleanupPending, false) and not Player_IsOpen() then Player_Unload()
     if m.perfProfile <> "low"
         m.perfProfile = "low"
         m.expandEnabled = false

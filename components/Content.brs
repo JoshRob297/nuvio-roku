@@ -84,12 +84,12 @@ function Cw_Day(released as string) as string
     return parts[2] + "/" + parts[1]
 end function
 
-function Cw_SigFrom(list as object, prefs as object, today as string, watched as object) as string
-    if type(list) <> "roArray" then return "0"
+function Cw_SigFrom(list as object, prefs as object, today as string, watched as object, pid = "" as string) as string
+    if type(list) <> "roArray" then return "0|" + pid
     if type(prefs) <> "roAssociativeArray" then prefs = {}
-    if not Bool_Of(prefs.continueWatching, true) then return "off"
+    if not Bool_Of(prefs.continueWatching, true) then return "off|" + pid
     parts = [
-        Str_Of(prefs.cwStyle), Bool_Of(prefs.cwThumbs, true).ToStr()
+        pid, Str_Of(prefs.cwStyle), Bool_Of(prefs.cwThumbs, true).ToStr()
         Bool_Of(prefs.cwBlur, false).ToStr(), Bool_Of(prefs.cwUnaired, true).ToStr()
         Str_Of(prefs.cwSort), today
         Str_Of(prefs.customPoster), Str_Of(prefs.posterScreens)
@@ -126,7 +126,7 @@ function Cw_Signature(list as object, prefs as object) as string
             end if
         end for
     end if
-    return Cw_SigFrom(list, prefs, Cw_Today(), watched)
+    return Cw_SigFrom(list, prefs, Cw_Today(), watched, Str_Of(St_ActiveProfile().id))
 end function
 
 function Content_ContinueRows(list = invalid as dynamic, prefs = invalid as dynamic) as object
@@ -135,8 +135,8 @@ function Content_ContinueRows(list = invalid as dynamic, prefs = invalid as dyna
     if not Bool_Of(prefs.continueWatching, true) then return out
     if type(list) <> "roArray" then list = St_ProgressView()
     if list.Count() = 0 then return out
-    landscape = St_Pref("cwStyle") <> "poster"
-    thumbs = Bool_Of(St_Pref("cwThumbs"), true)
+    landscape = Str_Of(prefs.cwStyle) <> "poster"
+    thumbs = Bool_Of(prefs.cwThumbs, true)
     blur = Bool_Of(St_Pref("cwBlur"), false)
     showUnaired = Bool_Of(St_Pref("cwUnaired"), true)
     sortMode = Str_Of(St_Pref("cwSort"))
