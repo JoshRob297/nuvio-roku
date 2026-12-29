@@ -105,6 +105,15 @@ sub Ex_Reset()
     m.parentalShown = false
     m.cues = []
     m.cueIndex = 0
+    Ex_StopChapters()
+    m.chapters = []
+    m.apiSegments = []
+    m.chapterSegs = []
+    m.chapterDurMs = -1
+    m.chapterForUrl = ""
+    m.chapterTitleText = ""
+    m.chaptersPanelIndex = -1
+    if m.chapterLabel <> invalid then m.chapterLabel.text = ""
     Ex_StopAutoSync()
     m.syncStatus = ""
     m.syncOffsetMs = 0
@@ -162,15 +171,18 @@ sub Ex_OnInfo()
     end if
     m.subStyleLocal = localStyle
     m.autoSyncOn = Bool_Of(Ex_Info("autoSyncSubs", true), true)
+    m.isMovie = not Bool_Of(Ex_Info("isSeries", false), false)
     m.statsBox.visible = Bool_Of(Ex_Info("stats", false), false)
     m.exTimer.control = "start"
     Ex_StyleSubs()
+    Ex_StartChapters()
 end sub
 
 sub Ex_OnSegments_Run()
     list = m.top.segments
     if type(list) <> "roArray" then list = []
-    m.segments = list
+    m.apiSegments = list
+    Ex_ApplyChapters()
 end sub
 
 sub Ex_OnParental_Run()
@@ -238,8 +250,16 @@ end sub
 sub Ex_Tick(at0 as float)
     if not m.started then return
     dur = totalTime()
+    if type(m.chapters) = "roArray" and m.chapters.Count() >= 2 and dur > 0
+        durMs = Int(dur * 1000.0)
+        if durMs <> ToInt(m.chapterDurMs, -1) then Ex_ApplyChapters()
+    end if
     Ex_Subs(at0)
     Ex_Skip(at0)
+    Ex_SyncChapterTitle(at0)
+    if m.panel <> invalid and m.panel.visible and m.panelKind = "chapters"
+        Player_RefreshChaptersPanel(at0)
+    end if
     if dur > 0
         Ex_Next(at0, dur)
         Ex_Post(at0, dur)
@@ -1114,6 +1134,130 @@ sub Ex_StartSyncLine()
     openSyncLinePicker(m.syncCapturedMs)
 end sub
 
+sub Ex_StopChapters()
+    if m.chapterTask <> invalid
+        try
+            m.chapterTask.unobserveField("result")
+        catch e
+        end try
+        try
+            m.chapterTask.cancel = true
+            m.chapterTask.control = "STOP"
+        catch e
+        end try
+        m.chapterTask = invalid
+    end if
+    m.chapterForUrl = ""
+end sub
+
+sub Ex_StartChapters()
+    Ex_StopChapters()
+    m.chapters = []
+    m.chapterSegs = []
+    m.chapterDurMs = -1
+    m.chapterTitleText = ""
+    m.chaptersPanelIndex = -1
+    streamUrl = Str_Of(Ex_Info("streamUrl", "")).Trim()
+    if streamUrl = "" then return
+    low = LCase(streamUrl)
+    if Left(low, 4) <> "http" then return
+    if Bool_Of(m.top.pipe, false) or Bool_Of(m.top.tsSource, false) then return
+    if Instr(1, low, "127.0.0.1") > 0 or Instr(1, low, "localhost") > 0 then return
+    if Instr(1, low, ".m3u8") > 0 or Instr(1, low, ".mpd") > 0 then return
+    headers = Ex_Info("streamHeaders", [])
+    if type(headers) <> "roArray" then headers = []
+    pref = Str_Of(Ex_Info("uiLang", "")).Trim()
+    task = CreateObject("roSGNode", "AutoSyncTask")
+    task.mode = "chapters"
+    task.streamUrl = streamUrl
+    task.streamHeaders = headers
+    task.prefLang = pref
+    task.observeField("result", "Ex_OnChapters")
+    m.chapterTask = task
+    m.chapterForUrl = streamUrl
+    task.control = "RUN"
+    Dbg_Log("chapters launch")
+end sub
+
+sub Ex_OnChapters(event as object)
+    task = event.getRoSGNode()
+    if m.chapterTask = invalid or not task.isSameNode(m.chapterTask) then return
+    m.chapterTask = invalid
+    if Str_Of(m.chapterForUrl) = "" or Str_Of(m.chapterForUrl) <> Str_Of(task.streamUrl) then
+        m.chapterForUrl = ""
+        return
+    end if
+    m.chapterForUrl = ""
+    r = task.result
+    if type(r) <> "roAssociativeArray" then return
+    if not Bool_Of(r.ok, false) then return
+    list = r.chapters
+    if type(list) <> "roArray" then return
+    norm = Ch_NormalizeChapters(list)
+    if norm.Count() = 0 then return
+    m.chapters = norm
+    Ex_ApplyChapters()
+    if norm.Count() >= 2 then Player_OnChaptersChanged()
+end sub
+
+sub Ex_ApplyChapters()
+    api = m.apiSegments
+    if type(api) <> "roArray" then api = []
+    chs = m.chapters
+    if type(chs) <> "roArray" then chs = []
+    dur = totalTime()
+    durMs = 0
+    if dur > 0 then durMs = Int(dur * 1000.0)
+    if chs.Count() >= 2 and durMs > 0
+        movie = Bool_Of(m.isMovie, false)
+        segs = Ch_SkipIntervals(chs, durMs, movie)
+        m.chapterSegs = segs
+        m.chapterDurMs = durMs
+        m.segments = Ch_MergeSkipIntervals(api, segs, movie)
+    else
+        m.chapterSegs = []
+        m.chapterDurMs = -1
+        m.segments = api
+    end if
+end sub
+
+sub Ex_SeekToChapter(index as integer)
+    if type(m.chapters) <> "roArray" then return
+    if index < 0 or index >= m.chapters.Count() then return
+    target = m.chapters[index].startMs / 1000.0
+    if target < 0 then target = 0
+    dur = totalTime()
+    if dur > 0 and target > dur - 2 then target = dur - 2
+    if m.top.pipe
+        m.top.event = { type: "pipeSeek", position: Int(target) }
+    else if m.video <> invalid
+        m.video.seek = target
+    end if
+    m.applied = target
+    m.appliedClock.Mark()
+    Dbg_Log("chapters seek ms=" + Int(target * 1000.0).ToStr())
+end sub
+
+sub Ex_SyncChapterTitle(at0 as float)
+    lbl = m.chapterLabel
+    if lbl = invalid then return
+    chs = m.chapters
+    if type(chs) <> "roArray" or chs.Count() = 0
+        if Str_Of(m.chapterTitleText) <> ""
+            m.chapterTitleText = ""
+            lbl.text = ""
+        end if
+        return
+    end if
+    idx = Ch_ChapterIndexAt(chs, Int(at0 * 1000.0 + 0.5))
+    title = Str_Of(chs[idx].title).Trim()
+    if title = "" then title = L("Capítulo ") + (idx + 1).ToStr()
+    if Str_Of(m.chapterTitleText) <> title
+        m.chapterTitleText = title
+        lbl.text = title
+    end if
+end sub
+
 sub Ex_StopAutoSync()
     if m.syncTask <> invalid
         try
@@ -1179,6 +1323,17 @@ sub Ex_OnAutoSync(event as object)
         m.syncStatus = "unavailable"
         if Bool_Of(m.subBarOn, false) then Ex_SubSyncPaint()
         return
+    end if
+    if type(r.chapters) = "roArray" and r.chapters.Count() >= 2
+        haveCh = m.chapters
+        if type(haveCh) <> "roArray" or haveCh.Count() = 0
+            norm = Ch_NormalizeChapters(r.chapters)
+            if norm.Count() >= 2
+                m.chapters = norm
+                Ex_ApplyChapters()
+                Player_OnChaptersChanged()
+            end if
+        end if
     end if
     if Bool_Of(r.ok, false) and Bool_Of(r.applied, false)
         newCues = r.cues

@@ -1343,5 +1343,8 @@
  "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Vybere profil v\u00fdkonu za\u0159\u00edzen\u00ed. Automaticky jej zjist\u00ed podle obrazovky, pam\u011bti a kodek\u016f. Limity mezipam\u011bti a soub\u011b\u017enosti plat\u00ed okam\u017eit\u011b; animovan\u00e9 obr\u00e1zky a roz\u0161\u00ed\u0159en\u00e9 karty mohou vy\u017eadovat znovu otev\u0159en\u00ed kan\u00e1lu.",
  "AutoSync de subt\u00edtulos externos": "AutoSync extern\u00edch titulk\u016f",
  "Alinea autom\u00e1ticamente el subt\u00edtulo externo con el video usando la pista integrada. No retrasa la reproducci\u00f3n.": "Automaticky zarovn\u00e1 extern\u00ed titulky k videu pomoc\u00ed vestav\u011bn\u00e9 stopy. P\u0159ehr\u00e1v\u00e1n\u00ed nezpomaluje.",
- "AutoSync no disponible": "AutoSync nen\u00ed k dispozici"
+ "AutoSync no disponible": "AutoSync nen\u00ed k dispozici",
+ "Cap\u00edtulos": "Kapitoly",
+ "Cap\u00edtulo ": "Kapitola ",
+ "Elige un cap\u00edtulo": "Vyber kapitolu"
 }

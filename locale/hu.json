@@ -1343,5 +1343,8 @@
  "Elige el perfil de rendimiento del dispositivo. Autom\u00e1tico lo detecta seg\u00fan la pantalla, la memoria y los c\u00f3decs. Los presupuestos de cach\u00e9 y concurrencia se aplican al instante; las im\u00e1genes animadas y las tarjetas expandidas pueden requerir reabrir el canal.": "Kiv\u00e1lasztja az eszk\u00f6z teljes\u00edtm\u00e9nyprofilj\u00e1t. Az Automatikus a k\u00e9perny\u0151, a mem\u00f3ria \u00e9s a kodekek alapj\u00e1n ismeri fel. A gyors\u00edt\u00f3t\u00e1r- \u00e9s p\u00e1rhuzamoss\u00e1gi korl\u00e1tok azonnal \u00e9rv\u00e9nyesek; az anim\u00e1lt k\u00e9pek \u00e9s a kib\u0151v\u00edtett k\u00e1rty\u00e1k a csatorna \u00fajranyit\u00e1s\u00e1t ig\u00e9nyelhetik.",
  "AutoSync de subt\u00edtulos externos": "AutoSync k\u00fcls\u0151 feliratokhoz",
  "Alinea autom\u00e1ticamente el subt\u00edtulo externo con el video usando la pista integrada. No retrasa la reproducci\u00f3n.": "Automatikusan igaz\u00edtja a k\u00fcls\u0151 feliratot a vide\u00f3hoz a be\u00e1gyazott s\u00e1v alapj\u00e1n. Nem k\u00e9slelteti a lej\u00e1tsz\u00e1st.",
- "AutoSync no disponible": "Az AutoSync nem el\u00e9rhet\u0151"
+ "AutoSync no disponible": "Az AutoSync nem el\u00e9rhet\u0151",
+ "Cap\u00edtulos": "Fejezetek",
+ "Cap\u00edtulo ": "Fejezet ",
+ "Elige un cap\u00edtulo": "V\u00e1lassz fejezetet"
 }
