@@ -1,0 +1,22 @@
+{
+  "name": "nuvio-roku",
+  "version": "0.2.2",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "description": "Nuvio TV for Roku - tooling de validacion local y CI",
+  "scripts": {
+    "lint": "bsc --project bsconfig.json",
+    "bsc": "bsc --project bsconfig.json",
+    "typecheck": "bsc --project bsconfig.json",
+    "bs1140": "node tools/bs1140.mjs",
+    "test": "node tests/run.js",
+    "package": "node tools/package.mjs",
+    "build": "node tools/package.mjs",
+    "ci": "npm run lint && npm run bs1140 && npm test && npm run package"
+  },
+  "devDependencies": {
+    "@rokucommunity/bslint": "0.8.50",
+    "brighterscript": "0.73.10",
+    "brs-node": "2.7.3"
+  }
+}

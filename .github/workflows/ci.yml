@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Compilar / validar con bsc
+        run: npm run lint
+      - name: Gate de deuda BS1140
+        run: npm run bs1140
+      - name: Tests unitarios y validaciones estaticas
+        run: npm test
+      - name: Empaquetar canal (zip < 4 MiB)
+        run: npm run package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nuvio-roku-zip
+          path: dist/nuvio-roku.zip
+          retention-days: 7

@@ -1,0 +1,22 @@
+{
+  "rootDir": ".",
+  "files": [
+    "manifest",
+    "source/**/*",
+    "components/**/*",
+    "locale/**/*",
+    "images/**/*",
+    "assets/**/*"
+  ],
+  "exclude": [
+    "tests/**/*",
+    "tools/**/*",
+    "docs/**/*",
+    "web/**/*",
+    "node_modules/**/*",
+    ".github/**/*"
+  ],
+  "createPackage": false,
+  "copyToStaging": false,
+  "ignoreErrorCodes": [1140]
+}

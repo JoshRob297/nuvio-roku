@@ -1,0 +1,230 @@
+// Runner de validaciones estaticas + suites BrightScript con brs-node.
+// Uso: node tests/run.js
+const { execFileSync, execFile } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const cli = path.join(root, "node_modules", "brs-node", "bin", "brs.cli.js");
+
+let failed = false;
+
+function pass(msg) {
+  console.log(`passou  ${msg}`);
+}
+function fail(msg, details) {
+  failed = true;
+  console.log(`FALHOU  ${msg}`);
+  if (details) console.log(details);
+}
+
+// ---------- 1. Integridad de locale/*.json ----------
+function checkLocales() {
+  const dir = path.join(root, "locale");
+  const names = fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort();
+  if (!names.includes("en.json")) {
+    fail("locale", "falta locale/en.json");
+    return;
+  }
+  const files = {};
+  const problems = [];
+  for (const name of names) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        problems.push(`${name}: la raiz no es un objeto JSON`);
+        continue;
+      }
+      files[name] = parsed;
+      for (const [key, value] of Object.entries(parsed)) {
+        if (key.length === 0) problems.push(`${name}: clave vacia`);
+        if (typeof value !== "string") problems.push(`${name}: valor no-string en "${key}"`);
+        if (value.length === 0) problems.push(`${name}: valor vacio en "${key}"`);
+      }
+    } catch (err) {
+      problems.push(`${name}: JSON invalido (${err.message})`);
+    }
+  }
+  const en = files["en.json"];
+  if (!en) {
+    fail("locale", problems.join("\n"));
+    return;
+  }
+  const enKeys = new Set(Object.keys(en));
+  const placeholders = (s) => [...s.matchAll(/\{[A-Za-z0-9_]+\}/g)].map((m) => m[0]).sort().join(",");
+  const enPh = new Map(Object.entries(en).map(([k, v]) => [k, placeholders(v)]));
+  for (const name of names) {
+    const data = files[name];
+    if (!data) continue;
+    const keys = new Set(Object.keys(data));
+    for (const key of enKeys) {
+      if (!keys.has(key)) problems.push(`${name}: falta clave "${key}"`);
+    }
+    for (const key of keys) {
+      if (!enKeys.has(key)) problems.push(`${name}: clave sobrante "${key}"`);
+    }
+    for (const [key, value] of Object.entries(data)) {
+      if (typeof value !== "string" || !enPh.has(key)) continue;
+      if (placeholders(value) !== enPh.get(key)) {
+        problems.push(`${name}: placeholders distintos en "${key}" (${placeholders(value)} vs ${enPh.get(key)})`);
+      }
+    }
+  }
+  if (problems.length) {
+    fail(`locale (${problems.length} problemas)`, problems.slice(0, 30).join("\n"));
+  } else {
+    pass(`locale  ${names.length} archivos, ${enKeys.size} claves consistentes con en.json`);
+  }
+}
+
+// ---------- 2. Colisiones de ids en componentes XML ----------
+const KNOWN_XML_COLLISIONS = new Set([
+  "components/MainScene.xml|ListScreen|list",
+  "components/MainSceneBase.xml|ListScreen|list",
+  "components/views/PlayerScreen.xml|ActionSheet|panel",
+]);
+
+function walkXml(dir, rel = "components") {
+  const out = [];
+  for (const name of fs.readdirSync(dir).sort()) {
+    const full = path.join(dir, name);
+    const relPath = `${rel}/${name}`;
+    if (fs.statSync(full).isDirectory()) out.push(...walkXml(full, relPath));
+    else if (name.endsWith(".xml")) out.push({ full, relPath });
+  }
+  return out;
+}
+
+function checkXmlIds() {
+  const files = walkXml(path.join(root, "components"));
+  const inner = new Map();
+  const uses = [];
+  const problems = [];
+  const docs = [];
+  for (const { full, relPath } of files) {
+    const text = fs.readFileSync(full, "utf8");
+    const comp = text.match(/<component\b[^>]*\bname="([^"]+)"/);
+    if (!comp) {
+      problems.push(`${relPath}: sin <component name=...>`);
+      continue;
+    }
+    const name = comp[1];
+    const ids = [...text.matchAll(/<(?!field\b)([A-Za-z][\w]*)\b[^>]*\bid="([^"]+)"/g)].map((m) => m[2]);
+    const seen = new Set();
+    for (const id of ids) {
+      if (seen.has(id)) problems.push(`${relPath}: id duplicado "${id}" dentro del mismo XML`);
+      seen.add(id);
+    }
+    inner.set(name, new Set(ids));
+    docs.push({ text, relPath });
+  }
+  for (const { text, relPath } of docs) {
+    for (const m of text.matchAll(/<([A-Za-z][\w]*)\b[^>]*\bid="([^"]+)"/g)) {
+      const kind = m[1];
+      const id = m[2];
+      if (kind === "field") continue;
+      uses.push({ relPath, kind, id });
+    }
+  }
+  const clashes = [];
+  for (const use of uses) {
+    const set = inner.get(use.kind);
+    if (set && set.has(use.id)) {
+      clashes.push(`${use.relPath}|${use.kind}|${use.id}`);
+    }
+  }
+  const known = [];
+  for (const clash of clashes) {
+    if (KNOWN_XML_COLLISIONS.has(clash)) known.push(clash);
+    else problems.push(`colision nueva de id: ${clash}`);
+  }
+  if (problems.length) {
+    fail("ids XML", problems.join("\n"));
+  } else {
+    const note = known.length ? ` (deuda conocida preexistente: ${known.length} en ${[...new Set(known)].join(", ")})` : "";
+    pass(`ids XML  ${files.length} componentes, ${uses.length} usos, 0 colisiones nuevas${note}`);
+  }
+}
+
+// ---------- 3. Empaquetado: manifest presente y tamano < 4 MiB ----------
+function checkPackage() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nuvio-pkg-"));
+  const out = path.join(tmp, "nuvio-roku.zip");
+  try {
+    const stdout = execFileSync(process.execPath, [path.join(root, "tools", "package.mjs"), "--out", out], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 60000,
+    });
+    const stat = fs.statSync(out);
+    if (stat.size >= 4 * 1024 * 1024) throw new Error(`zip de ${stat.size} bytes >= 4 MiB`);
+    const buf = fs.readFileSync(out);
+    if (buf.readUInt32LE(0) !== 0x04034b50) throw new Error("cabecera zip invalida");
+    pass(`empaquetado  ${stat.size} bytes (${(stat.size / 1048576).toFixed(2)} MiB) < 4 MiB`);
+    if (process.env.NUVIO_TEST_VERBOSE) process.stdout.write(stdout);
+  } catch (err) {
+    fail("empaquetado", err.stdout ? String(err.stdout) : err.message);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+// ---------- 4. Suites unitarias .brs via brs-node --no-sg ----------
+const p = (rel) => path.join(root, rel);
+const core = [p("components/Config.brs"), p("components/I18n.brs"), p("components/Util.brs")];
+const assertLib = p("tests/support/assert.brs");
+const mocks = p("tests/support/mocks.brs");
+
+const suites = [
+  { name: "test_addon.brs", files: [...core, p("components/Addon.brs"), assertLib, mocks] },
+  { name: "test_streams.brs", files: [...core, p("components/Streams.brs"), assertLib, mocks] },
+  { name: "test_util.brs", files: [...core, assertLib] },
+  { name: "test_debrid.brs", files: [...core, p("components/Debrid.brs"), p("components/Cloud.brs"), assertLib, mocks] },
+  { name: "test_store.brs", files: [...core, p("components/Store.brs"), assertLib] },
+  { name: "test_i18n.brs", files: [...core, assertLib] },
+];
+
+function runSuite(suite) {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      [cli, "--no-sg", ...suite.files, path.join(root, "tests", suite.name)],
+      { cwd: root, timeout: 45000, maxBuffer: 16 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        const out = String(stdout || "");
+        const err = String(stderr || "");
+        const passed = (out.match(/^ok /gm) || []).length;
+        const good =
+          !error &&
+          /^fim$/m.test(out) &&
+          !/^FALHOU /m.test(out) &&
+          !/EXIT_BRIGHTSCRIPT_CRASH/.test(out + err) &&
+          passed > 0;
+        resolve({ good, name: suite.name, passed, detail: out + err });
+      }
+    );
+  });
+}
+
+(async () => {
+  console.log("== Validaciones estaticas ==");
+  checkLocales();
+  checkXmlIds();
+  checkPackage();
+
+  console.log("\n== Suites unitarias (brs-node --no-sg) ==");
+  const results = await Promise.all(suites.map(runSuite));
+  for (const r of results) {
+    if (r.good) pass(`${r.name}  ${r.passed} verificaciones`);
+    else fail(`${r.name}`, r.detail);
+  }
+
+  if (failed) {
+    console.log("\nResultado: FALLO");
+    process.exitCode = 1;
+  } else {
+    const total = results.reduce((n, r) => n + r.passed, 0);
+    console.log(`\nResultado: OK (${results.length} suites, ${total} verificaciones)`);
+  }
+})();
