@@ -287,6 +287,9 @@ sub main()
     check("range 200 rechazo", Sub_ValidateRangeResponse(200, heads, 1000000, 0&, 65535&).reason, "no_range")
     check("range 206 sin header", Sub_ValidateRangeResponse(206, {}, 65536, 0&, 65535&).reason, "missing_content_range")
     check("range 403", Sub_ValidateRangeResponse(403, heads, 0, 0&, 65535&).reason, "forbidden")
+    check("range cuerpo corto incoherente", Sub_ValidateRangeResponse(206, heads, 1000, 0&, 65535&).reason, "unexpected_body")
+    check("range cuerpo excedido", Sub_ValidateRangeResponse(206, heads, 70000, 0&, 65535&).reason, "unexpected_body")
+    check("range content-range fuera de total", Sub_ValidateRangeResponse(206, { "Content-Range": "bytes 0-100/50" }, 101, 0&, 100&).reason, "unexpected_content_range")
     check("content range invalido", Sub_ParseContentRange("bytes x-y/100").ok, false)
     check("headers case-insensitive", Sub_HeadersGet(heads, "CONTENT-RANGE"), "bytes 0-65535/1000000")
 
@@ -299,6 +302,25 @@ sub main()
     check("budget mid bytes", bm.maxBytes >= 2097152&, true)
     check("budget high bytes", bh.maxBytes >= 3145728&, true)
     check("budget perfil desconocido", Sub_BudgetFor("raro").profile, "low")
+    check("budget low probe bytes", bl.probeBytes <= 65536, true)
+    check("budget low probe timeout", bl.probeTimeoutMs, 2500)
+    check("budget mid probe timeout", bm.probeTimeoutMs, 3000)
+    check("budget high probe timeout", bh.probeTimeoutMs, 3000)
+    check("budget mid probe bytes", bm.probeBytes <= 65536, true)
+
+    ' ---- Sonda inicial parcial (probeLen menor que la ventana) ----
+    srcProbe = TC_Src(ba, "https://cdn.example/video.mkv")
+    srcProbe.probeLen = 64
+    rProbe = Sub_Parse(srcProbe)
+    check("parse con probeLen parcial ok", rProbe.ok, true)
+    check("parse con probeLen cues", rProbe.cues.Count(), 3)
+    check("parse con probeLen start", rProbe.cues[0].startMs, 1000)
+    check("parse con probeLen requests", rProbe.stats.requests > 1, true)
+    srcProbeMp4 = TC_Src(TC_Mp4Bytes("tx3g", false), "https://cdn.example/video.mp4")
+    srcProbeMp4.probeLen = 64
+    rProbeMp4 = Sub_Parse(srcProbeMp4)
+    check("mp4 con probeLen parcial ok", rProbeMp4.ok, true)
+    check("mp4 con probeLen cues", rProbeMp4.cues.Count(), 3)
 
     ' ---- Cancelacion y presupuesto en fuente ----
     srcC = TC_Src(ba, "https://cdn.example/video.mkv")

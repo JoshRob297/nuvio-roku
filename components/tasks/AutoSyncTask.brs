@@ -56,27 +56,56 @@ function AsTmp_SliceCopy(buf as dynamic, start as integer, count as integer) as 
     return out
 end function
 
-function AsTmp_WaitTransfer(t as object, port as object, timeoutMs as integer) as dynamic
+function AsTmp_FileSize(path as string) as longinteger
+    try
+        fs = CreateObject("roFileSystem")
+        st = fs.Stat(path)
+        if type(st) = "roAssociativeArray" and st.size <> invalid
+            t = type(st.size)
+            if t = "Integer" or t = "LongInteger" or t = "Float" or t = "Double"
+                if st.size < 0 then return -1&
+                return st.size * 1&
+            end if
+        end if
+    catch e
+    end try
+    return -1&
+end function
+
+' Espera la transferencia con limite de tiempo y de bytes en el archivo tmp.
+function AsTmp_WaitTransfer(t as object, port as object, timeoutMs as integer, path as string, capBytes as integer) as object
     started = CreateObject("roTimespan")
     while started.TotalMilliseconds() < timeoutMs
         if Bool_Of(m.top.cancel, false)
             t.AsyncCancel()
-            return invalid
+            return { msg: invalid, reason: "cancelled" }
         end if
-        msg = wait(200, port)
-        if type(msg) = "roUrlEvent" then return msg
+        msg = wait(100, port)
+        if type(msg) = "roUrlEvent" then return { msg: msg, reason: "" }
+        if capBytes > 0
+            sz = AsTmp_FileSize(path)
+            if sz > capBytes * 1&
+                t.AsyncCancel()
+                return { msg: invalid, reason: "unexpected_body" }
+            end if
+        end if
     end while
     t.AsyncCancel()
-    return invalid
+    return { msg: invalid, reason: "timeout" }
 end function
 
 ' Hace la peticion Range y devuelve {ok, code, heads, bytes, reason}.
-function AsTmp_HttpRange(src as object, start as longinteger, endOff as longinteger) as object
+' timeoutOverride > 0 permite un timeout corto para la sonda inicial.
+function AsTmp_HttpRange(src as object, start as longinteger, endOff as longinteger, timeoutOverride = 0 as integer) as object
     out = { ok: false, code: 0, heads: {}, bytes: invalid, reason: "" }
     if Bool_Of(m.top.cancel, false)
         out.reason = "cancelled"
         return out
     end if
+    reqTimeout = timeoutOverride
+    if reqTimeout <= 0 then reqTimeout = ToInt(src.timeoutMs, 8000)
+    capBytes = ToInt(endOff - start + 1&, 0)
+    if capBytes < 1 then capBytes = 1
     port = CreateObject("roMessagePort")
     t = CreateObject("roUrlTransfer")
     t.SetUrl(src.url)
@@ -99,17 +128,35 @@ function AsTmp_HttpRange(src as object, start as longinteger, endOff as longinte
         return out
     end if
     src.httpReq = ToInt(src.httpReq, 0) + 1
-    msg = AsTmp_WaitTransfer(t, port, ToInt(src.timeoutMs, 8000))
+    w = AsTmp_WaitTransfer(t, port, reqTimeout, path, capBytes)
+    msg = w.msg
     if msg = invalid
         DeleteFile(path)
-        if Bool_Of(m.top.cancel, false) then out.reason = "cancelled" else out.reason = "timeout"
+        out.reason = Str_Of(w.reason)
+        if out.reason = "" then out.reason = "timeout"
         return out
     end if
     out.code = msg.GetResponseCode()
     out.heads = msg.GetResponseHeaders()
+    if out.code <> 206
+        DeleteFile(path)
+        v0 = Sub_ValidateRangeResponse(out.code, out.heads, 1, start, endOff)
+        if v0.reason <> "" then out.reason = v0.reason else out.reason = "http_" + out.code.ToStr()
+        return out
+    end if
+    fsize = AsTmp_FileSize(path)
+    if fsize >= 0& and fsize > capBytes * 1&
+        DeleteFile(path)
+        out.reason = "unexpected_body"
+        return out
+    end if
     bytes = CreateObject("roByteArray")
     if not bytes.ReadFile(path) then bytes = CreateObject("roByteArray")
     DeleteFile(path)
+    if bytes.Count() > capBytes
+        out.reason = "unexpected_body"
+        return out
+    end if
     out.bytes = bytes
     v = Sub_ValidateRangeResponse(out.code, out.heads, bytes.Count(), start, endOff)
     if not v.ok
@@ -122,15 +169,20 @@ function AsTmp_HttpRange(src as object, start as longinteger, endOff as longinte
 end function
 
 ' Primera peticion: descubre tamano total y exige 206 + Content-Range.
+' Usa rango pequeno y timeout corto dedicado para no descargar un video completo
+' si el servidor ignora Range y responde 200.
 function AsTmp_Open(src as object) as boolean
     rj = Sub_UrlRejectReason(src.url)
     if rj <> "" then
         src.err = rj
         return false
     end if
-    wantEnd = ToInt(src.win, 0) - 1
-    if wantEnd < 0 then wantEnd = 65535
-    r = AsTmp_HttpRange(src, 0&, wantEnd)
+    probeLen = ToInt(src.probeLen, 0)
+    if probeLen <= 0 then probeLen = 65536
+    if probeLen > 65536 then probeLen = 65536
+    wantEnd = probeLen - 1
+    probeTimeout = ToInt(src.probeTimeoutMs, 2500)
+    r = AsTmp_HttpRange(src, 0&, wantEnd, probeTimeout)
     if not r.ok
         src.err = r.reason
         return false
@@ -274,6 +326,8 @@ sub execute()
         url: streamUrl
         size: 0&
         win: budget.win
+        probeLen: budget.probeBytes
+        probeTimeoutMs: budget.probeTimeoutMs
         maxReq: budget.maxReq
         maxBytes: budget.maxBytes
         maxClusters: budget.maxClusters

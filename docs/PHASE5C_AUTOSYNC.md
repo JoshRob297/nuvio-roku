@@ -74,14 +74,16 @@ Todo el parser lee por una unica interfaz `Sub_Read(src, off, count)`:
 
 ## 3. Cliente HTTP Range (`AutoSyncTask.brs`)
 
-- Peticiones con `roUrlTransfer.AsyncGetToFile(tmp:/autosync_<uuid>.bin)` (evita corrupcion UTF-8 de binarios en `GetString`), `Range: bytes=a-b`, timeout por perfil (8/10/12 s) con espera en tramos de 200 ms para atender `cancel`.
+- Peticiones con `roUrlTransfer.AsyncGetToFile(tmp:/autosync_<uuid>.bin)` (evita corrupcion UTF-8 de binarios en `GetString`), `Range: bytes=a-b`, timeout por perfil (8/10/12 s) con espera en tramos de 100 ms para atender `cancel`.
+- **Sonda inicial endurecida** (`AsTmp_Open`): pide solo `probeBytes = min(win, 64 KiB)` (64 KiB en los tres perfiles) con timeout corto dedicado (`probeTimeoutMs`: 2500 ms low, 3000 ms mid/high). `AsTmp_WaitTransfer` monitorea el tamano del archivo tmp cada 100 ms via `roFileSystem.Stat`; si supera el cuerpo esperado de la peticion (`capBytes = endOff - start + 1`), llama `AsyncCancel`, borra el tmp y rechaza con `unexpected_body` (sin esperar al evento de fin). Al recibir el evento, si el codigo no es `206` se descarta el tmp **sin leerlo** (`200 -> no_range`, `403 -> forbidden`, etc.); si es `206`, se valida el tamano del tmp (`fsize > capBytes -> unexpected_body`) y el tamano leido antes de validar `Content-Range`.
+- El parser acepta una ventana inicial parcial (`src.probeLen`): `Sub_CtxGet`/`Sub_CtxChunkAt` sirven la sonda de 64 KiB sin repetir peticion y luego piden bloques de `win` bytes desde el offset pendiente.
 - Reutiliza headers del stream (`streamHeaders`, via `Stream_Heads(s, s.url)` en `Playback.showPlayer`: debrid/addon/Referer/Cookie/User-Agent).
 - Rechaza `Range` si el usuario ya traia uno; agrega `Range` propio y UA por defecto si falta.
 - Cachea el primer bloque (`firstBuf`) para no duplicar la peticion inicial; cachea el ultimo bloque pedido.
 - Presupuestos (`Sub_BudgetFor`):
-  - `low`: 16 peticiones, 1.5 MiB, ventana 64 KiB, 12 clusters, timeout 8 s.
-  - `mid`: 20 peticiones, 3 MiB, ventana 128 KiB, 16 clusters, timeout 10 s.
-  - `high`: 20 peticiones, 4 MiB, ventana 256 KiB, 20 clusters, timeout 12 s.
+  - `low`: 16 peticiones, 1.5 MiB, ventana 64 KiB, sonda 64 KiB / 2500 ms, 12 clusters, timeout 8 s.
+  - `mid`: 20 peticiones, 3 MiB, ventana 128 KiB, sonda 64 KiB / 3000 ms, 16 clusters, timeout 10 s.
+  - `high`: 20 peticiones, 4 MiB, ventana 256 KiB, sonda 64 KiB / 3000 ms, 20 clusters, timeout 12 s.
 - Presupuesto y cancelacion se verifican en `Sub_Read` (`budget_requests`, `budget_bytes`, `cancelled`).
 - Cache de resultado: `As_CacheKey(baseVideoUrl, subUrl)` (hash djb2 de 31 bits, sin secretos, sin query del video para tolerar tokens) en `Store` (`St_Get`/`St_Set`, TTL 30 dias) con `{o: offsetMs, s: scale, t: now}`. Solo se guardan resultados aplicados.
 
@@ -120,7 +122,7 @@ Puerto del enfoque `NuvioTVSmart` (`subtitleAutoSyncEngine`):
 ## 6. Pruebas
 
 Suites nuevas (fixtures binarios generados en BrightScript, sin red ni descargas):
-- `tests/test_subtitle_container.brs` (73): MKV con Cues de subtitulo, MKV fallback a clusters (SimpleBlock + BlockGroup/BlockDuration + texto), rechazos PGS/VobSub/sin pista, MP4 `moov` inicio/final con `tx3g`/`wvtt`, rechazo fragmentado, HLS/DASH por extension/contenido, validacion 206/Content-Range/403/200, topes de presupuesto/cancelacion, defaults de perfil.
+- `tests/test_subtitle_container.brs` (87): MKV con Cues de subtitulo, MKV fallback a clusters (SimpleBlock + BlockGroup/BlockDuration + texto), rechazos PGS/VobSub/sin pista, MP4 `moov` inicio/final con `tx3g`/`wvtt`, rechazo fragmentado, HLS/DASH por extension/contenido, validacion 206/Content-Range/403/200/cuerpo incoherente, topes de presupuesto/cancelacion, defaults de perfil, sonda parcial (`probeLen` chico) en MKV y MP4, presupuestos de sonda/tiempos.
 - `tests/test_subtitle_autosync.brs` (52): offset exacto (-3000 ms), tolerancia 0..500 y clamp, drift `23.976/25`, sin coincidencia, patron ambiguo/confianza baja, cues insuficientes/referencia corta, cancelacion, limite 8 h y 3000 cues, retiming (offset, clamp, escala, texto), clave de cache estable, popcount/mascaras/redondeo.
 - `tests/test_subtitle_sync.brs` ampliada a 50: badge AutoSync aplicado/escala/no disponible/vacio + default Store.
 
@@ -128,8 +130,8 @@ Resultado final `npm run ci` (sin `NUVIO_CONFIG_FILE`):
 - `bsc`: 0 errores.
 - `bs1140`: 0 BS1140, 0 otros errores.
 - `bslint`: 0 errores (solo warnings preexistentes; nuevos archivos sin warnings).
-- Estaticos: locale 11 archivos/1345 claves; 53 componentes/444 usos XML, 0 colisiones; grafo scripts OK; fase 3A/3B OK; empaquetado **1,362,244 bytes (1.30 MiB)**, overlay dummy OK.
-- `brs-node --no-sg`: **18 suites, 1,262 verificaciones**, 0 fallos.
+- Estaticos: locale 11 archivos/1345 claves; 53 componentes/444 usos XML, 0 colisiones; grafo scripts OK; fase 3A/3B OK; empaquetado **1,362,858 bytes (1.30 MiB)**, overlay dummy OK.
+- `brs-node --no-sg`: **18 suites, 1,276 verificaciones**, 0 fallos.
 
 ---
 
@@ -138,7 +140,7 @@ Resultado final `npm run ci` (sin `NUVIO_CONFIG_FILE`):
 - **MKV sin Cues de subtitulo**: el fallback lee clusters acotados; en releases con clusters muy grandes (4K/HEVC) el bloque de subtitulo puede quedar fuera del rango leido y AutoSync se rechaza limpio (`no_reference_cues`) sin bloquear. Documentado para TV.
 - **MKV Cues de subtitulo**: la linea de tiempo se deriva de `CueTime` (duracion estimada por siguiente cue, tope 4000 ms); si el release no cuea subtitulos o el `Cues` esta truncado (>256 KiB) la confianza puede caer y se rechaza.
 - **MP4**: solo progresivo (`moov` + `stbl`); fragmentado (`moof/mvex`) se rechaza. No lee muestras de texto (el motor por actividad no lo necesita).
-- **Servidores sin Range/206**: rechazo inmediato `no_range`; no descarga completa.
+- **Servidores sin Range/206**: rechazo rapido `no_range`; la sonda inicial es de 64 KiB con timeout de 2500/3000 ms y tope de bytes monitorizado sobre el tmp (se aborta y borra en cuanto excede el cuerpo pedido). **Riesgo residual**: si `roFileSystem.Stat` no estuviera disponible o fallara durante la transferencia, solo queda el tope de tiempo de la sonda (2.5-3 s), por lo que un CDN muy rapido podria escribir temporalmente algunos MB extras en `tmp:/` antes de cancelar (nunca se leen en memoria ni se espera al video completo); si el primer byte tarda mas que el timeout corto, una fuente valida puede rechazarse con `timeout` (reintentar o desactivar AutoSync).
 - **URLs con proxy local** (`127.0.0.1` de Pipe/HLSP) o extensiones HLS/DASH: el parser las rechaza por URL/contenido; solo aplica a fuentes HTTP directas seekables. Fuentes debrid con redireccion/headers pueden funcionar si el servidor final soporta Range con los headers pasados; no garantizado.
 - **Rendimiento low-end**: la correlacion afin en peliculas de 2-3 h se ejecuta en Task; el motor tiene topes de 8 h/3000 cues, pero conviene validar tiempo real en TV (objetivo <10-15 s; si tarda mas, el SRT original ya se muestra y el resultado entra cuando termina o se cachea).
 - **Cache**: clave por URL base del video + URL de subtitulo; si cambia la fuente pero el video es el mismo, no hay hit; TTL 30 dias. Escritura en `Store` desde Task (`St_Get`/`St_Set`).

@@ -7,11 +7,11 @@
 function Sub_BudgetFor(profile as dynamic) as object
     p = LCase(Str_Of(profile))
     if p = "high"
-        return { profile: "high", maxReq: 20, maxBytes: 4194304&, win: 262144, maxClusters: 20, maxCues: 3000, timeoutMs: 12000 }
+        return { profile: "high", maxReq: 20, maxBytes: 4194304&, win: 262144, probeBytes: 65536, probeTimeoutMs: 3000, maxClusters: 20, maxCues: 3000, timeoutMs: 12000 }
     else if p = "mid"
-        return { profile: "mid", maxReq: 20, maxBytes: 3145728&, win: 131072, maxClusters: 16, maxCues: 3000, timeoutMs: 10000 }
+        return { profile: "mid", maxReq: 20, maxBytes: 3145728&, win: 131072, probeBytes: 65536, probeTimeoutMs: 3000, maxClusters: 16, maxCues: 3000, timeoutMs: 10000 }
     end if
-    return { profile: "low", maxReq: 16, maxBytes: 1572864&, win: 65536, maxClusters: 12, maxCues: 3000, timeoutMs: 8000 }
+    return { profile: "low", maxReq: 16, maxBytes: 1572864&, win: 65536, probeBytes: 65536, probeTimeoutMs: 2500, maxClusters: 12, maxCues: 3000, timeoutMs: 8000 }
 end function
 
 function Sub_EmptyBytes() as object
@@ -184,11 +184,12 @@ function Sub_Read(src as object, off as longinteger, count as integer) as dynami
     return As_RangeRead(src, off, endOff - 1&)
 end function
 
-function Sub_CtxFind(ctx as object, startOff as longinteger) as dynamic
+function Sub_CtxChunkAt(ctx as object, off as longinteger) as dynamic
     chunks = ctx.chunks
     if type(chunks) <> "roArray" then return invalid
     for each c in chunks
-        if c.start = startOff then return c
+        clen = c.bytes.Count()
+        if off >= c.start and off < c.start + clen then return c
     end for
     return invalid
 end function
@@ -206,21 +207,26 @@ function Sub_CtxGet(ctx as object, off as longinteger, count as integer) as dyna
     out = CreateObject("roByteArray")
     p0 = off
     while p0 < endOff
-        cs = (p0 \ win) * win
-        chunk = Sub_CtxFind(ctx, cs)
+        chunk = Sub_CtxChunkAt(ctx, p0)
         if chunk = invalid
             clen = win
-            if cs + clen > size then clen = ToInt(size - cs, 0)
-            bytes = Sub_Read(src, cs, clen)
+            if p0 = 0& and src.probeLen <> invalid and ToInt(src.probeLen, 0) > 0
+                clen = ToInt(src.probeLen, 0)
+                if clen > win then clen = win
+            end if
+            remainSize = ToInt(size - p0, 0)
+            if clen > remainSize then clen = remainSize
+            if clen < 1 then return invalid
+            bytes = Sub_Read(src, p0, clen)
             if bytes = invalid then return invalid
-            chunk = { start: cs, bytes: bytes }
+            chunk = { start: p0, bytes: bytes }
             if ctx.chunks.Count() >= 20 then ctx.chunks.Shift()
             ctx.chunks.Push(chunk)
         end if
         chunkLen = chunk.bytes.Count()
-        inStart = ToInt(p0 - cs, 0)
+        inStart = ToInt(p0 - chunk.start, 0)
+        if inStart < 0 or inStart >= chunkLen then return invalid
         take = chunkLen - inStart
-        if take <= 0 then return invalid
         remain = ToInt(endOff - p0, 0)
         if take > remain then take = remain
         for i = 0 to take - 1
