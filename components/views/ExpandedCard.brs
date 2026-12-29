@@ -11,7 +11,7 @@ sub init()
     m.mask = m.top.findNode("mask")
     m.base = m.top.findNode("base")
     m.art = m.top.findNode("art")
-    m.video = m.top.findNode("video")
+    m.video = invalid
     m.shade = m.top.findNode("shade")
     m.logo = m.top.findNode("logo")
     m.title = m.top.findNode("title")
@@ -22,13 +22,46 @@ sub init()
     m.toW = 400
     m.tween.observeField("opacity", "onTween")
     m.logo.observeField("loadStatus", "onLogo")
-    m.video.observeField("state", "onVideoState")
     m.logoReady = false
     m.top.visible = false
 end sub
 
+sub Video_Ensure()
+    if m.video <> invalid then return
+    v = CreateObject("roSGNode", "Video")
+    if v = invalid then return
+    v.id = "video"
+    v.enableUI = false
+    v.focusable = false
+    v.visible = false
+    m.top.insertChild(v, 1)
+    v.observeField("state", "onVideoState")
+    m.video = v
+end sub
+
+sub Video_Drop()
+    v = m.video
+    m.video = invalid
+    if v = invalid then return
+    try
+        v.unobserveField("state")
+        v.control = "stop"
+        v.content = invalid
+        p = v.getParent()
+        if p <> invalid then p.removeChild(v)
+    catch e
+    end try
+end sub
+
+sub onUnmount()
+    m.grow.control = "stop"
+    Video_Drop()
+    if m.tween <> invalid then m.tween.unobserveField("opacity")
+    if m.logo <> invalid then m.logo.unobserveField("loadStatus")
+    m.top.visible = false
+end sub
+
 sub onData()
-    m.global.setField("uiAct", "ExpandedCard.onData")
     d = m.top.data
     if d = invalid then return
     m.fromW = d.fromW
@@ -41,9 +74,8 @@ sub onData()
     m.logo.visible = false
     m.title.visible = false
     m.logo.uri = Img_Sized(Str_Of(d.logo), "w500")
-    m.video.visible = false
+    Video_Drop()
     m.caps.visible = Mask_NeedCaps()
-    m.video.control = "stop"
     if m.global.hasField("accent") then m.ring.blendColor = m.global.accent
     m.top.w = m.fromW
     m.top.visible = true
@@ -52,17 +84,15 @@ sub onData()
 end sub
 
 sub onTween()
-    m.global.setField("uiAct", "ExpandedCard.onTween")
     m.top.w = m.fromW + (m.toW - m.fromW) * m.tween.opacity
     setShift(m.top.w - m.fromW)
 end sub
 
 sub setShift(v as float)
-    if m.global.hasField("expandShift") then m.global.expandShift = v
+    if m.global.hasField("expandShift") then m.global.setField("expandShift", v)
 end sub
 
 sub layout()
-    m.global.setField("uiAct", "ExpandedCard.layout")
     w = m.top.w
     h = m.top.h
     if w <= 0 or h <= 0 then return
@@ -78,9 +108,11 @@ sub layout()
         n.width = w
         n.height = h
     end for
-    m.video.translation = [6, 6]
-    m.video.width = w - 12
-    m.video.height = h - 12
+    if m.video <> invalid
+        m.video.translation = [6, 6]
+        m.video.width = w - 12
+        m.video.height = h - 12
+    end if
     shadeH = Int(h * 0.4)
     m.shade.width = w
     m.shade.height = shadeH
@@ -119,41 +151,49 @@ sub placeLogo()
 end sub
 
 sub onLogo()
-    m.global.setField("uiAct", "ExpandedCard.onLogo")
     m.logoReady = m.logo.loadStatus = "ready" and m.logo.uri <> ""
     layout()
 end sub
 
 sub onOpen()
-    m.global.setField("uiAct", "ExpandedCard.onOpen")
     if not m.top.open
         setShift(0)
         m.grow.control = "stop"
         m.wantVideo = false
-        m.video.control = "stop"
-        m.video.visible = false
+        if m.video <> invalid
+            m.video.control = "stop"
+            m.video.visible = false
+        end if
+        Video_Drop()
         m.caps.visible = false
         m.top.visible = false
     end if
 end sub
 
 sub onTrailer()
-    m.global.setField("uiAct", "ExpandedCard.onTrailer")
     t = m.top.trailer
     if t = invalid or Str_Of(t.url) = "" or not m.top.visible
         m.wantVideo = false
-        m.video.control = "stop"
-        m.video.visible = false
+        if m.video <> invalid
+            m.video.control = "stop"
+            m.video.visible = false
+        end if
+        Video_Drop()
         return
     end if
     m.wantVideo = true
+    Video_Ensure()
+    if m.video = invalid then return
+    m.video.translation = [6, 6]
+    m.video.width = m.top.w - 12
+    m.video.height = m.top.h - 12
     m.video.mute = m.top.muted
     m.video.content = Trailer_Content(t)
     m.video.control = "play"
 end sub
 
 sub onVideoState()
-    m.global.setField("uiAct", "ExpandedCard.onVideoState")
+    if m.video = invalid then return
     state = m.video.state
     if state = "playing" and (not Bool_Of(m.wantVideo, false) or not m.top.open)
         m.video.control = "stop"
@@ -162,7 +202,9 @@ sub onVideoState()
     end if
     if state = "playing"
         m.video.visible = true
-    else if state = "finished" or state = "error"
+    else if state = "finished" or state = "error" or state = "stopped"
+        Video_Drop()
+    else if m.video <> invalid
         m.video.visible = false
     end if
     m.caps.visible = Mask_NeedCaps()

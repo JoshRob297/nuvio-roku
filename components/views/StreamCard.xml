@@ -8,7 +8,6 @@
         <field id="height" type="float" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
-    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/StreamCard.brs" />
     <children>
         <Poster id="bg" width="1110" height="236" uri="pkg:/images/card.9.png" blendColor="0xFFFFFF14" />

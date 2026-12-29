@@ -37,7 +37,10 @@ sub init()
 end sub
 
 sub noteAct(name as string)
+    ' Compatibilidad con la nota de actividad de Fase 1: sin campo diagUi no escribe en m.global.
     if not m.global.hasField("uiAct") then return
+    if not m.global.hasField("diagUi") then return
+    if m.global.diagUi <> true then return
     if m.global.uiAct = name then return
     m.global.setField("uiAct", name)
 end sub
@@ -293,6 +296,7 @@ sub Gif_Update(focused as boolean)
     if focused and item <> invalid and not item.hasField("heroCard") then url = fieldOf(item, "gif")
     if url <> "" and LCase(Left(url, 4)) <> "http" then url = ""
     if not m.global.hasField("gifCard") then return
+    if m.global.hasField("perfProfile") and m.global.perfProfile = "low" then return
     if url <> ""
         card = m.global.gifCard
         if m.gifSent = url and card <> invalid and card.isSameNode(m.top) and m.global.gifUrl = url then return
@@ -330,7 +334,6 @@ sub onItemFocus()
     if focused = m.reported then return
     m.reported = focused
     noteAct("PosterItem.onItemFocus")
-    if focused and not m.landscape and m.global.hasField("focusCard") then m.global.focusCard = m.top
 end sub
 
 function Host_Focused() as boolean

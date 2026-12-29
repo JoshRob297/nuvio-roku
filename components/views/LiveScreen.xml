@@ -28,8 +28,8 @@
             <Label id="topStatus" translation="[960,28]" width="680" height="44" horizAlign="right" vertAlign="center" maxLines="1" color="0x9A9AAAFF" font="font:MediumSystemFont" />
             <Poster id="headPanel" translation="[96,88]" width="1728" height="336" uri="pkg:/images/card.9.png" blendColor="0x15151BFF" />
             <Poster id="artBg" translation="[124,112]" width="192" height="288" uri="pkg:/images/card.9.png" blendColor="0x23232BFF" />
-            <Poster id="artLogo" translation="[140,206]" width="160" height="100" loadWidth="320" loadHeight="200" loadDisplayMode="scaleToFit" />
-            <Poster id="artImg" translation="[124,112]" width="192" height="288" loadWidth="384" loadHeight="576" loadDisplayMode="scaleToZoom" />
+            <Poster id="artLogo" translation="[140,206]" width="160" height="100" loadWidth="160" loadHeight="100" loadDisplayMode="scaleToFit" />
+            <Poster id="artImg" translation="[124,112]" width="192" height="288" loadWidth="192" loadHeight="288" loadDisplayMode="scaleToZoom" />
             <Label id="chLine" translation="[348,112]" width="900" height="40" vertAlign="center" maxLines="1" color="0xA9A9B8FF" font="font:MediumBoldSystemFont" />
             <Poster id="liveBadge" translation="[348,116]" width="112" height="32" uri="pkg:/images/live_badge_124.png" blendColor="0xE53935FF" />
             <Label id="liveText" translation="[348,116]" width="112" height="32" horizAlign="center" vertAlign="center" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" />
@@ -47,12 +47,11 @@
             <Poster id="nowDot" width="14" height="14" uri="pkg:/images/circle.png" blendColor="0xE53935FF" visible="false" />
             <Label id="status" translation="[300,700]" width="1320" horizAlign="center" wrap="true" color="0x9A9AAAFF" font="font:MediumSystemFont" />
         </Group>
-        <Video id="video" translation="[1302,112]" width="498" height="280" enableUI="false" focusable="false" />
         <Group id="watch" visible="false">
             <Poster id="watchGrad" translation="[0,560]" width="1920" height="520" uri="pkg:/images/grad_bottom.png" loadDisplayMode="scaleToFill" />
             <Group id="bar" translation="[100,0]">
                 <Poster id="barLogoBg" translation="[0,786]" width="200" height="112" uri="pkg:/images/card.9.png" blendColor="0x1C1C22D0" />
-                <Poster id="barLogo" translation="[14,796]" width="172" height="92" loadWidth="344" loadHeight="184" loadDisplayMode="scaleToFit" />
+                <Poster id="barLogo" translation="[14,796]" width="172" height="92" loadWidth="172" loadHeight="92" loadDisplayMode="scaleToFit" />
                 <Label id="barChannel" translation="[228,780]" width="900" maxLines="1" font="font:SmallBoldSystemFont" color="0xC9C9D6FF" />
                 <Poster id="barLive" translation="[228,824]" width="124" height="34" uri="pkg:/images/live_badge_124.png" blendColor="0xE53935FF" />
                 <Label id="barLiveText" translation="[228,824]" width="124" height="34" horizAlign="center" vertAlign="center" font="font:SmallestBoldSystemFont" color="0xFFFFFFFF" />

@@ -32,7 +32,6 @@ sub init()
 end sub
 
 sub onData()
-    m.global.setField("uiAct", "RatePanel.onData")
     d = m.top.data
     if type(d) <> "roAssociativeArray" then return
     m.current = ToInt(d.value, 0)
@@ -143,7 +142,6 @@ sub finish(action as string)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "RatePanel.onKeyEvent")
     if not press then return false
     if key = "back"
         finish("cancel")
@@ -185,3 +183,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return true
 end function
+
+sub onUnmount()
+    if m.starsGroup <> invalid and m.starsGroup.getChildCount() > 0 then m.starsGroup.removeChildrenIndex(m.starsGroup.getChildCount(), 0)
+    if m.buttonsGroup <> invalid and m.buttonsGroup.getChildCount() > 0 then m.buttonsGroup.removeChildrenIndex(m.buttonsGroup.getChildCount(), 0)
+    m.stars = []
+    m.btns = []
+end sub

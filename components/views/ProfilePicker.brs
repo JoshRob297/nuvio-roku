@@ -8,7 +8,6 @@ sub init()
 end sub
 
 sub build()
-    m.global.setField("uiAct", "ProfilePicker.build")
     m.row.removeChildrenIndex(m.row.getChildCount(), 0)
     m.items = []
     list = m.top.profiles
@@ -114,7 +113,6 @@ sub paint()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "ProfilePicker.onKeyEvent")
     if not press then return false
     if key = "left"
         if m.index > 0 then m.index = m.index - 1
@@ -130,3 +128,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return key <> "back"
 end function
+
+sub onUnmount()
+    if m.row <> invalid and m.row.getChildCount() > 0 then m.row.removeChildrenIndex(m.row.getChildCount(), 0)
+    m.items = []
+end sub

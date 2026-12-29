@@ -20,7 +20,6 @@
     <script type="text/brightscript" uri="pkg:/components/views/DetailsScreen.brs" />
     <children>
         <Rectangle width="1920" height="1080" color="0x0C0C0FFF" />
-        <Video id="trailerVideo" width="1920" height="1080" enableUI="false" focusable="false" visible="false" />
         <Group id="page">
             <Hero id="hero" fullscreen="true" />
             <Group id="buttonRow" translation="[160,720]" />

@@ -27,7 +27,6 @@ sub init()
 end sub
 
 sub onRowsTimer()
-    m.global.setField("uiAct", "SettingsScreen.onRowsTimer")
     renderRows()
 end sub
 
@@ -37,7 +36,6 @@ sub Set_QueueRows()
 end sub
 
 sub onReset()
-    m.global.setField("uiAct", "SettingsScreen.onReset")
     m.sectionIndex = 0
     m.rowIndex = 0
     m.offset = 0
@@ -47,7 +45,6 @@ sub onReset()
 end sub
 
 sub onModel()
-    m.global.setField("uiAct", "SettingsScreen.onModel")
     model = m.top.model
     m.sectionList = []
     if model <> invalid and type(model.sections) = "roArray" then m.sectionList = model.sections
@@ -68,7 +65,6 @@ sub render()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "SettingsScreen.onKeyEvent")
     handled = false
     try
         handled = Settings_Key(key, press)
@@ -325,7 +321,6 @@ sub drawRow(r as object, index as integer, y as integer, h as integer)
 end sub
 
 sub paint()
-    m.global.setField("uiAct", "SettingsScreen.paint")
     if m.navNodes = invalid then return
     focused = m.top.isInFocusChain()
     accent = m.top.accent
@@ -501,4 +496,16 @@ sub Set_Log(text as string)
         ba.AppendFile("cachefs:/nuvio_debug.log")
     catch e
     end try
+end sub
+
+sub onUnmount()
+    if m.rowsTimer <> invalid
+        m.rowsTimer.control = "stop"
+        m.rowsTimer.unobserveField("fire")
+    end if
+    if m.top <> invalid then m.top.unobserveField("focusedChild")
+    if m.rows <> invalid and m.rows.getChildCount() > 0 then m.rows.removeChildrenIndex(m.rows.getChildCount(), 0)
+    if m.nav <> invalid and m.nav.getChildCount() > 0 then m.nav.removeChildrenIndex(m.nav.getChildCount(), 0)
+    m.navNodes = []
+    m.rowNodes = []
 end sub

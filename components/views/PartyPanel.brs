@@ -18,7 +18,6 @@ function Pp_Str(v as dynamic) as string
 end function
 
 sub render()
-    m.global.setField("uiAct", "PartyPanel.render")
     st = m.top.state
     if st = invalid then return
     m.title.text = "Watch Party"
@@ -388,7 +387,6 @@ sub paint()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "PartyPanel.onKeyEvent")
     if not press then return true
     if key = "back"
         if m.mode = "invite" then m.top.event = { type: "inviteBack" } else m.top.event = { type: "close" }
@@ -422,3 +420,8 @@ function Pp_Clean(text as string) as string
     end for
     return out.Trim()
 end function
+
+sub onUnmount()
+    if m.body <> invalid and m.body.getChildCount() > 0 then m.body.removeChildrenIndex(m.body.getChildCount(), 0)
+    m.items = []
+end sub

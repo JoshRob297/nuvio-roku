@@ -16,8 +16,7 @@ sub init()
     m.solidOn = true
     m.floorOn = true
     m.descBase = { y: 392, lines: 3, height: 130 }
-    m.video = m.top.findNode("video")
-    m.video.observeField("state", "onVideoState")
+    m.video = invalid
     m.title.font.size = 64
     m.logo.observeField("loadStatus", "onLogoStatus")
     m.bgNext = m.top.createChild("Poster")
@@ -43,7 +42,6 @@ sub init()
 end sub
 
 sub layout()
-    if m.global.hasField("uiAct") then m.global.setField("uiAct", "Hero.layout")
     if m.top.fullscreen
         m.backdrop.translation = [0, 0]
         m.backdrop.width = 1920
@@ -169,7 +167,6 @@ sub Hero_Ratings(list as dynamic)
 end sub
 
 sub render()
-    m.global.setField("uiAct", "Hero.render")
     d = m.top.data
     if d = invalid then return
     m.title.text = textOf(d.title)
@@ -225,14 +222,12 @@ sub render()
 end sub
 
 sub onBgWait()
-    m.global.setField("uiAct", "Hero.onBgWait")
     if m.bgWant = "" then return
     m.backdrop.uri = m.bgWant
     m.bgWant = ""
 end sub
 
 sub onPreload()
-    m.global.setField("uiAct", "Hero.onPreload")
     list = m.top.preload
     if type(list) <> "roArray" then return
     urls = []
@@ -264,7 +259,6 @@ sub onPreload()
 end sub
 
 sub onCacheDone(event as object)
-    m.global.setField("uiAct", "Hero.onCacheDone")
     task = event.getRoSGNode()
     for i = 0 to m.cacheJobs.Count() - 1
         if m.cacheJobs[i].isSameNode(task)
@@ -295,7 +289,6 @@ function localOf(url as string) as string
 end function
 
 sub onBgNext()
-    m.global.setField("uiAct", "Hero.onBgNext")
     status = m.bgNext.loadStatus
     if m.bgWant = "" or m.bgNext.uri <> m.bgWant then return
     if status = "failed" and Left(m.bgWant, 4) <> "http" and Left(Str_Of(m.bgRemote), 4) = "http"
@@ -312,7 +305,6 @@ sub onBgNext()
 end sub
 
 sub onLogoStatus()
-    m.global.setField("uiAct", "Hero.onLogoStatus")
     status = m.logo.loadStatus
     if status = "ready" and m.logo.uri <> ""
         bw = m.logo.bitmapWidth
@@ -346,19 +338,73 @@ function textOf(v as dynamic) as string
     return ""
 end function
 
-sub onTrailer()
-    m.global.setField("uiAct", "Hero.onTrailer")
-    t = m.top.trailer
-    if t = invalid or Str_Of(t.url) = ""
-        m.wantVideo = false
+sub Hero_VideoEnsure()
+    if m.video <> invalid then return
+    v = CreateObject("roSGNode", "Video")
+    if v = invalid then return
+    v.id = "video"
+    v.translation = m.backdrop.translation
+    v.width = m.backdrop.width
+    v.height = m.backdrop.height
+    v.enableUI = false
+    v.focusable = false
+    v.visible = false
+    m.top.insertChild(v, 1)
+    v.observeField("state", "onVideoState")
+    m.video = v
+end sub
+
+sub Hero_VideoDrop()
+    v = m.video
+    m.video = invalid
+    if v = invalid then return
+    try
+        v.unobserveField("state")
+        v.control = "stop"
+        v.content = invalid
+        p = v.getParent()
+        if p <> invalid then p.removeChild(v)
+    catch e
+    end try
+end sub
+
+sub Hero_VideoStop()
+    m.wantVideo = false
+    if m.video <> invalid
         m.video.control = "stop"
         m.video.visible = false
+    end if
+    Hero_VideoDrop()
+end sub
+
+sub onUnmount()
+    Hero_VideoDrop()
+    if m.bgWait <> invalid then m.bgWait.control = "stop"
+    if m.bgNext <> invalid then m.bgNext.unobserveField("loadStatus")
+    if m.logo <> invalid then m.logo.unobserveField("loadStatus")
+    if type(m.cacheJobs) = "roArray"
+        for each t in m.cacheJobs
+            if t <> invalid
+                t.unobserveField("result")
+                t.cancel = true
+            end if
+        end for
+        m.cacheJobs = []
+    end if
+end sub
+
+sub onTrailer()
+    t = m.top.trailer
+    if t = invalid or Str_Of(t.url) = ""
+        Hero_VideoStop()
         m.backdrop.visible = not m.top.videoMode
         Hero_Immersive(false)
         return
     end if
     m.wantVideo = true
     m.full = Bool_Of(t.full, false)
+    Hero_VideoEnsure()
+    if m.video = invalid then return
     Hero_VideoBox()
     m.video.mute = m.top.muted
     m.video.content = Trailer_Content(t)
@@ -366,10 +412,10 @@ sub onTrailer()
 end sub
 
 sub onVideoState()
-    m.global.setField("uiAct", "Hero.onVideoState")
+    if m.video = invalid then return
     state = m.video.state
     if state = "playing" and not Bool_Of(m.wantVideo, false)
-        m.video.control = "stop"
+        Hero_VideoStop()
         return
     end if
     if state = "playing"
@@ -377,13 +423,14 @@ sub onVideoState()
         m.backdrop.visible = false
         if m.full then Hero_Immersive(true)
     else if state = "finished" or state = "error" or state = "stopped"
-        m.video.visible = false
+        Hero_VideoDrop()
         m.backdrop.visible = not m.top.videoMode
         Hero_Immersive(false)
     end if
 end sub
 
 sub Hero_VideoBox()
+    if m.video = invalid then return
     m.video.translation = m.backdrop.translation
     m.video.width = m.backdrop.width
     m.video.height = m.backdrop.height
@@ -392,9 +439,11 @@ end sub
 sub Hero_Immersive(on as boolean)
     if on = m.top.immersive then return
     if on
-        m.video.translation = [0, 0]
-        m.video.width = 1920
-        m.video.height = 1080
+        if m.video <> invalid
+            m.video.translation = [0, 0]
+            m.video.width = 1920
+            m.video.height = 1080
+        end if
     else
         Hero_VideoBox()
     end if
@@ -409,12 +458,10 @@ sub Hero_Immersive(on as boolean)
 end sub
 
 sub onVideoMode()
-    m.global.setField("uiAct", "Hero.onVideoMode")
     m.backdrop.visible = not m.top.videoMode
 end sub
 
 sub onDots()
-    m.global.setField("uiAct", "Hero.onDots")
     d = m.top.dots
     count = 0
     index = 0

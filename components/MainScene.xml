@@ -10,6 +10,8 @@
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilApp.brs" />
+    <script type="text/brightscript" uri="pkg:/components/core/DeviceProfile.brs" />
+    <script type="text/brightscript" uri="pkg:/components/ui/Router.brs" />
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Content.brs" />
@@ -153,30 +155,16 @@
                 focusBitmapBlendColor="0xFFFFFFFF" />
             <Label id="libraryEmpty" visible="false" translation="[160,620]" width="1500" wrap="true" font="font:MediumSystemFont" color="0x9A9AAAFF" text="Tu biblioteca está vacía. Abre cualquier título y elige Mi lista para guardarlo aquí." />
         </Group>
-        <Group id="gifLayer" visible="false">
-            <Group id="gifArt" />
-            <Group id="gifCaps" />
-            <Poster id="gifRing" uri="pkg:/images/iring.9.png" />
-        </Group>
-        <ExpandedCard id="expanded" />
-        <LiveScreen id="livePage" visible="false" />
-        <SettingsScreen id="settings" visible="false" />
+        <Group id="gifHost" />
+        <Group id="expandedHost" />
         <NavRail id="nav" />
+        <Group id="screenHost" />
         <DetailsScreen id="details" visible="false" />
         <ListScreen id="listScreen" visible="false" />
         <StreamsScreen id="streamsScreen" visible="false" />
-        <ProfilePicker id="profiles" visible="false" />
-        <ProfilePin id="pinPad" visible="false" />
-        <AuthScreen id="auth" visible="false" />
-        <TrackAuth id="trackAuth" visible="false" />
         <PlayerScreen id="player" visible="false" />
-        <TrailerPlayer id="trailerPlayer" visible="false" />
-        <PartyJoin id="partyJoin" visible="false" />
-        <PartyPanel id="partyPanel" visible="false" />
-        <AmbientMode id="ambient" visible="false" />
-        <UpdatePrompt id="updatePrompt" visible="false" />
         <ActionSheet id="sheet" visible="false" />
-        <RatePanel id="ratePanel" visible="false" />
+        <Group id="overlayHost" />
         <Toast id="toast" />
         <ReminderCard id="reminderCard" />
         <Group id="loading" visible="false">

@@ -29,7 +29,6 @@ sub init()
 end sub
 
 sub render()
-    if m.global.hasField("uiAct") then m.global.setField("uiAct", "AuthScreen.render")
     m.leftTitle.text = L("Iniciar sesión con QR")
     m.leftDesc.text = L("Usa tu teléfono para iniciar sesión con correo y contraseña. En la TV solo se usa el QR para que sea más rápido.")
     m.cardTitle.text = L("Inicio de sesión de cuenta")
@@ -99,7 +98,6 @@ sub paint()
 end sub
 
 sub onQr()
-    m.global.setField("uiAct", "AuthScreen.onQr")
     url = m.top.qr
     if url = ""
         m.qrImage.uri = ""
@@ -111,7 +109,6 @@ sub onQr()
 end sub
 
 sub onQrStatus()
-    m.global.setField("uiAct", "AuthScreen.onQrStatus")
     if m.qrImage.loadStatus = "ready" or m.qrImage.loadStatus = "failed"
         m.qrSpin.visible = false
         m.qrSpin.control = "stop"
@@ -119,7 +116,6 @@ sub onQrStatus()
 end sub
 
 sub onCode()
-    m.global.setField("uiAct", "AuthScreen.onCode")
     if m.top.code = ""
         m.codeText.text = ""
     else
@@ -128,12 +124,10 @@ sub onCode()
 end sub
 
 sub onStatus()
-    m.global.setField("uiAct", "AuthScreen.onStatus")
     m.statusText.text = m.top.status
 end sub
 
 sub onHint()
-    if m.global.hasField("uiAct") then m.global.setField("uiAct", "AuthScreen.onHint")
     if m.top.mode = "onboarding"
         m.leftHint.text = m.top.hint
     else
@@ -142,7 +136,6 @@ sub onHint()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "AuthScreen.onKeyEvent")
     if not press then return true
     if key = "left" and m.index > 0
         m.index = m.index - 1
@@ -157,3 +150,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return true
 end function
+
+sub onUnmount()
+    if m.qrImage <> invalid
+        m.qrImage.unobserveField("loadStatus")
+        m.qrImage.uri = ""
+    end if
+    if m.buttonsGroup <> invalid and m.buttonsGroup.getChildCount() > 0 then m.buttonsGroup.removeChildrenIndex(m.buttonsGroup.getChildCount(), 0)
+end sub

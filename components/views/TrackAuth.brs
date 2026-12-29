@@ -20,10 +20,17 @@ sub init()
     m.spin.poster.height = 96
     m.spin.poster.blendColor = "0x0D0D0DFF"
     m.tick = m.top.findNode("tick")
-    m.tick.observeField("fire", "onTick")
-    m.qr.observeField("loadStatus", "onQrStatus")
     m.clock = CreateObject("roTimespan")
     m.expiresIn = 0
+    m.mounted = false
+    onMount()
+end sub
+
+sub onMount()
+    if m.mounted = true then return
+    m.mounted = true
+    if m.tick <> invalid then m.tick.observeField("fire", "onTick")
+    if m.qr <> invalid then m.qr.observeField("loadStatus", "onQrStatus")
 end sub
 
 function Ta_Str(v as dynamic) as string
@@ -33,7 +40,6 @@ function Ta_Str(v as dynamic) as string
 end function
 
 sub onInfo()
-    m.global.setField("uiAct", "TrackAuth.onInfo")
     info = m.top.info
     if info = invalid then return
     service = Ta_Str(info.service)
@@ -88,7 +94,6 @@ sub onInfo()
 end sub
 
 sub onQrStatus()
-    m.global.setField("uiAct", "TrackAuth.onQrStatus")
     if m.qr.loadStatus = "ready" or m.qr.loadStatus = "failed"
         m.spin.visible = false
         m.spin.control = "stop"
@@ -96,7 +101,6 @@ sub onQrStatus()
 end sub
 
 sub onTick()
-    m.global.setField("uiAct", "TrackAuth.onTick")
     if m.expiresIn <= 0
         m.expires.text = ""
         return
@@ -111,12 +115,10 @@ sub onTick()
 end sub
 
 sub onStatus()
-    m.global.setField("uiAct", "TrackAuth.onStatus")
     m.statusText.text = m.top.status
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "TrackAuth.onKeyEvent")
     if not press then return true
     if key = "OK" or key = "back"
         m.tick.control = "stop"
@@ -124,3 +126,16 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return true
 end function
+
+sub onUnmount()
+    if m.tick <> invalid
+        m.tick.control = "stop"
+        m.tick.unobserveField("fire")
+    end if
+    if m.qr <> invalid
+        m.qr.unobserveField("loadStatus")
+        m.qr.uri = ""
+    end if
+    if m.spin <> invalid then m.spin.control = "stop"
+    m.mounted = false
+end sub

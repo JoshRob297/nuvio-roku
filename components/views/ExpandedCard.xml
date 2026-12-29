@@ -10,7 +10,6 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
-    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/ExpandedCard.brs" />
     <children>
@@ -19,7 +18,6 @@
             <Poster id="art" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" />
             <Poster id="shade" uri="pkg:/images/exp_shade.png" loadDisplayMode="scaleToFill" />
         </MaskGroup>
-        <Video id="video" enableUI="false" focusable="false" visible="false" />
         <Poster id="logo" loadDisplayMode="scaleToFit" loadWidth="500" loadHeight="200" visible="false" />
         <Group id="caps" visible="false">
             <Poster id="capTl" width="22" height="22" uri="pkg:/images/cap_tl.png" />

@@ -6,11 +6,10 @@ sub init()
     m.buttons = []
     m.index = 0
     m.top.observeField("focusedChild", "paint")
-    m.video = m.top.findNode("trailerVideo")
+    m.video = invalid
     m.trailerHint = m.top.findNode("trailerHint")
     m.trailerTimer = m.top.findNode("trailerTimer")
     m.trailerTimer.observeField("fire", "startTrailer")
-    m.video.observeField("state", "onTrailerState")
     m.top.observeField("visible", "onVisible")
     m.page = m.top.findNode("page")
     m.lower = m.top.findNode("lower")
@@ -35,7 +34,6 @@ sub init()
 end sub
 
 sub onTrailer()
-    m.global.setField("uiAct", "DetailsScreen.onTrailer")
     stopTrailer()
     t = m.top.trailer
     if t = invalid or Str_Of(t.url) = "" then return
@@ -45,17 +43,55 @@ sub onTrailer()
     m.trailerTimer.control = "start"
 end sub
 
+sub Trailer_VideoEnsure()
+    if m.video <> invalid then return
+    v = CreateObject("roSGNode", "Video")
+    if v = invalid then return
+    v.id = "trailerVideo"
+    v.width = 1920
+    v.height = 1080
+    v.enableUI = false
+    v.focusable = false
+    v.visible = false
+    m.top.insertChild(v, 1)
+    v.observeField("state", "onTrailerState")
+    m.video = v
+end sub
+
+sub Trailer_VideoDrop()
+    v = m.video
+    m.video = invalid
+    if v = invalid then return
+    try
+        v.unobserveField("state")
+        v.control = "stop"
+        v.content = invalid
+        p = v.getParent()
+        if p <> invalid then p.removeChild(v)
+    catch e
+    end try
+end sub
+
+sub onUnmount()
+    m.trailerTimer.control = "stop"
+    Trailer_VideoDrop()
+    if m.trailerTimer <> invalid then m.trailerTimer.unobserveField("fire")
+    if m.top <> invalid then m.top.unobserveField("focusedChild")
+    if m.top <> invalid then m.top.unobserveField("visible")
+end sub
+
 sub startTrailer()
-    m.global.setField("uiAct", "DetailsScreen.startTrailer")
     t = m.top.trailer
     if t = invalid or Str_Of(t.url) = "" or not m.top.visible or not m.top.isInFocusChain() or m.opts.visible or m.zone <> "buttons" then return
     m.wantVideo = true
+    Trailer_VideoEnsure()
+    if m.video = invalid then return
     m.video.content = Trailer_Content(t)
     m.video.control = "play"
 end sub
 
 sub onTrailerState()
-    if m.global.hasField("uiAct") then m.global.setField("uiAct", "DetailsScreen.onTrailerState")
+    if m.video = invalid then return
     state = m.video.state
     if state = "playing" and (not Bool_Of(m.wantVideo, false) or not m.top.visible)
         m.video.control = "stop"
@@ -78,12 +114,17 @@ end sub
 sub stopTrailer()
     m.trailerTimer.control = "stop"
     m.wantVideo = false
-    m.video.control = "stop"
+    if m.video <> invalid
+        m.video.control = "stop"
+        m.video.content = invalid
+        m.video.visible = false
+    end if
+    Trailer_VideoDrop()
     endTrailer()
 end sub
 
 sub endTrailer()
-    m.video.visible = false
+    if m.video <> invalid then m.video.visible = false
     m.hero.videoMode = false
     m.hero.visible = true
     m.lower.visible = true
@@ -94,12 +135,10 @@ sub endTrailer()
 end sub
 
 sub onVisible()
-    if m.global.hasField("uiAct") then m.global.setField("uiAct", "DetailsScreen.onVisible")
     if not m.top.visible then stopTrailer()
 end sub
 
 sub onFocusIndex()
-    m.global.setField("uiAct", "DetailsScreen.onFocusIndex")
     m.index = m.top.focusIndex
     m.zone = "buttons"
     paintLower()
@@ -107,12 +146,10 @@ sub onFocusIndex()
 end sub
 
 sub render()
-    m.global.setField("uiAct", "DetailsScreen.render")
     m.hero.data = m.top.data
 end sub
 
 sub onExtra()
-    m.global.setField("uiAct", "DetailsScreen.onExtra")
     ex = m.top.extra
     m.lower.removeChildrenIndex(m.lower.getChildCount(), 0)
     m.seasonNodes = []
@@ -794,12 +831,10 @@ function lowerKey(key as string) as boolean
 end function
 
 sub onStatus()
-    m.global.setField("uiAct", "DetailsScreen.onStatus")
     m.statusLabel.text = m.top.status
 end sub
 
 sub buildButtons()
-    m.global.setField("uiAct", "DetailsScreen.buildButtons")
     m.buttonRow.removeChildrenIndex(m.buttonRow.getChildCount(), 0)
     m.buttons = []
     defs = m.top.buttons
@@ -863,7 +898,6 @@ sub Buttons_Layout(focused as boolean)
 end sub
 
 sub paint()
-    m.global.setField("uiAct", "DetailsScreen.paint")
     focused = m.top.isInFocusChain() and m.zone = "buttons"
     Buttons_Layout(focused)
     for i = 0 to m.buttons.Count() - 1
@@ -881,7 +915,6 @@ sub paint()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "DetailsScreen.onKeyEvent")
     if not press then return false
     if m.opts.visible then return Opts_Key(key)
     if m.top.trailerPlaying

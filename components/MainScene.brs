@@ -19,13 +19,10 @@ sub init()
     m.nav = m.top.findNode("nav")
     m.details = m.top.findNode("details")
     m.list = m.top.findNode("listScreen")
-    m.settings = m.top.findNode("settings")
     m.loginTimer = m.top.findNode("loginTimer")
-    m.settingsOpen = false
     m.login = invalid
     m.loginPoll = invalid
     m.accountTask = invalid
-    m.profiles = m.top.findNode("profiles")
     m.player = m.top.findNode("player")
     m.playerVideo = m.player.video
     m.loading = m.top.findNode("loading")
@@ -38,28 +35,41 @@ sub init()
     m.loadingText = m.top.findNode("loadingText")
     m.loadingHint = m.top.findNode("loadingHint")
     m.heroTimer = m.top.findNode("heroTimer")
-    m.expanded = m.top.findNode("expanded")
     m.expandTimer = m.top.findNode("expandTimer")
     m.autoTimer = m.top.findNode("autoTimer")
     m.subsWait = m.top.findNode("subsWait")
     m.streamsScreen = m.top.findNode("streamsScreen")
-    m.trailerPlayer = m.top.findNode("trailerPlayer")
     m.sheet = m.top.findNode("sheet")
-    m.ratePanel = m.top.findNode("ratePanel")
-    m.ratePanel.observeField("result", "onRatePanel")
-    m.auth = m.top.findNode("auth")
-    m.auth.observeField("event", "onAuthEvent")
-    m.partyJoin = m.top.findNode("partyJoin")
-    m.partyJoin.observeField("event", "onPartyJoinEvent")
-    m.partyPanel = m.top.findNode("partyPanel")
-    m.partyPanel.observeField("event", "onPartyPanelEvent")
-    m.trackAuth = m.top.findNode("trackAuth")
-    m.trackAuth.observeField("event", "onTrackAuthEvent")
-    m.updatePrompt = m.top.findNode("updatePrompt")
-    m.updatePrompt.observeField("event", "onUpdateEvent")
     m.toast = m.top.findNode("toast")
-    m.sheet.observeField("chosen", "onSheetChosen")
-    m.sheet.observeField("closed", "onSheetClosed")
+    m.screenHost = m.top.findNode("screenHost")
+    m.overlayHost = m.top.findNode("overlayHost")
+    m.expandedHost = m.top.findNode("expandedHost")
+    m.gifHost = m.top.findNode("gifHost")
+
+    ' Perfil de hardware antes de crear campos opcionales de GPU/memoria.
+    m.global.addFields({ accent: "0x7C4DFFFF", clock24: false })
+    m.perfProfile = DP_Apply(m.global)
+    m.gifsEnabled = m.perfProfile <> "low"
+    m.expandEnabled = Router_CanExpand(m.perfProfile)
+    m.searchDraft = ""
+
+    ' Pantallas/overlays lazy: se instancian bajo demanda y se desmontan al ocultarse.
+    m.expanded = invalid
+    m.ambient = invalid
+    m.updatePrompt = invalid
+    m.trailerPlayer = invalid
+    m.livePage = invalid
+    m.keyboard = invalid
+    m.trackAuth = invalid
+    m.profiles = Shell_Placeholder()
+    m.settings = Shell_Placeholder()
+    m.auth = Shell_Placeholder()
+    m.pinPad = Shell_Placeholder()
+    m.partyJoin = Shell_Placeholder()
+    m.partyPanel = Shell_Placeholder()
+    m.ratePanel = Shell_Placeholder()
+    m.settingsOpen = false
+
     m.streamsOpen = false
     m.trailerOpen = false
     m.trailerTask = invalid
@@ -97,9 +107,7 @@ sub init()
     m.searchFocus = "keyboard"
     m.searchRoot = CreateObject("roSGNode", "ContentNode")
 
-    m.global.addFields({ accent: "0x7C4DFFFF", clock24: false })
-    m.global.addField("focusCard", "node", true)
-    m.global.addFields({ expandShift: 0.0, expandIndex: -1, syncDirty: 0, corners: "auto", uiAct: "", iptvGen: 0, storeIndexReady: false, passStar: false })
+    m.global.addFields({ syncDirty: 0, corners: "auto", uiAct: "", iptvGen: 0, storeIndexReady: false, passStar: false })
     m.global.addField("storeFiles", "assocarray", false)
     m.global.storeFiles = {}
     m.storeIndexTask = CreateObject("roSGNode", "StoreIndexTask")
@@ -112,35 +120,44 @@ sub init()
     m.global.addField("trackPush", "integer", false)
     m.global.observeField("trackPush", "onTrackPush")
     m.global.addField("stVerBig", "integer", false)
-    m.global.addField("gifUrl", "string", false)
-    m.global.addField("gifCard", "node", true)
-    m.global.observeField("gifCard", "onGifCard")
-    m.gifLayer = CreateObject("roSGNode", "Group")
+    m.global.observeField("activity", "Ambient_Poke")
+    if m.expandEnabled
+        m.global.addFields({ expandShift: 0.0, expandIndex: -1 })
+        m.global.addField("expandRow", "node", false)
+    end if
+
+    m.gifLayer = invalid
     m.gifArt = invalid
-    Gif_Bind()
-    m.gifTimer = m.top.createChild("Timer")
-    m.gifTimer.duration = 0.45
-    m.gifTimer.repeat = false
-    m.gifTimer.observeField("fire", "Gif_Show")
-    m.gifWait = m.top.createChild("Timer")
-    m.gifWait.duration = 7
-    m.gifWait.repeat = false
-    m.gifWait.observeField("fire", "onGifWait")
-    m.gifTick = m.top.createChild("Timer")
-    m.gifTick.duration = 0.1
-    m.gifTick.repeat = true
-    m.gifTick.observeField("fire", "onGifTick")
-    m.gifUrl = ""
     m.gifPosters = []
     m.gifState = {}
+    m.gifUrl = ""
     m.gifLoading = 0
     m.gifLoadNext = 0
     m.gifEnd = 0
     m.gifShown = -1
     m.gifPlayed = false
-    m.global.observeField("activity", "Ambient_Poke")
-    m.ambient = m.top.findNode("ambient")
-    m.ambient.observeField("closed", "Ambient_Close")
+    if m.gifsEnabled
+        m.global.addField("gifUrl", "string", false)
+        m.global.addField("gifCard", "node", true)
+        m.global.observeField("gifCard", "onGifCard")
+        m.gifTimer = m.top.createChild("Timer")
+        m.gifTimer.duration = 0.45
+        m.gifTimer.repeat = false
+        m.gifTimer.observeField("fire", "Gif_Show")
+        m.gifWait = m.top.createChild("Timer")
+        m.gifWait.duration = 7
+        m.gifWait.repeat = false
+        m.gifWait.observeField("fire", "onGifWait")
+        m.gifTick = m.top.createChild("Timer")
+        m.gifTick.duration = 0.1
+        m.gifTick.repeat = true
+        m.gifTick.observeField("fire", "onGifTick")
+    else
+        m.gifTimer = invalid
+        m.gifWait = invalid
+        m.gifTick = invalid
+    end if
+
     m.ambientClock = CreateObject("roTimespan")
     m.ambientTimer = m.top.createChild("Timer")
     m.ambientTimer.duration = 10
@@ -158,13 +175,11 @@ sub init()
     m.progressSoon = m.top.createChild("Timer")
     m.progressSoon.duration = 12
     m.progressSoon.observeField("fire", "onProgressTimer")
-    m.global.addField("expandRow", "node", false)
-    m.global.observeField("focusCard", "onFocusCard")
+
     m.expandTimer.observeField("fire", "onExpandTimer")
     m.autoTimer.observeField("fire", "onAutoTimer")
     m.subsWait.observeField("fire", "onSubsWait")
     m.streamsScreen.observeField("event", "onStreamsEvent")
-    m.trailerPlayer.observeField("event", "onTrailerEvent")
     for each rows in [m.homeRows, m.searchRows, m.libraryRows]
         rows.rowLabelFont.size = 32
         rows.observeField("rowItemSelected", "onRowSelected")
@@ -172,31 +187,26 @@ sub init()
         rows.observeField("currFocusRow", "onRowsMove")
     end for
 
-    m.keyboard = CreateObject("roSGNode", "MiniKeyboard")
-    if m.keyboard = invalid then m.keyboard = CreateObject("roSGNode", "Keyboard")
-    if m.keyboard.hasField("textEditBox") and m.keyboard.textEditBox <> invalid then m.keyboard.textEditBox.maxTextLength = 100
-    m.top.findNode("keyboardHolder").appendChild(m.keyboard)
-    m.keyboard.observeField("text", "onSearchText")
     Disc_Setup()
     m.searchTimer.observeField("fire", "onSearchTimer")
     m.heroTimer.observeField("fire", "onHeroTimer")
 
     m.nav.observeField("chosen", "onNavChosen")
     m.nav.observeField("leave", "onNavLeave")
-    Live_Setup()
+    m.reminderCard = m.top.findNode("reminderCard")
+    m.remindTimer = m.top.findNode("remindTimer")
+    if m.remindTimer <> invalid
+        m.remindTimer.observeField("fire", "Live_CheckReminders")
+        m.remindTimer.control = "start"
+    end if
+    if Live_On() then m.nav.live = true
     m.details.observeField("selected", "onDetailsSelected")
     m.details.observeField("back", "onDetailsBack")
+    m.details.observeField("visible", "onDetailsVisibleShell")
     m.list.observeField("selected", "onListSelected")
     m.list.observeField("back", "onListBack")
-    m.profiles.observeField("selected", "onProfileChosen")
-    m.pinPad = m.top.findNode("pinPad")
-    m.pinPad.observeField("pin", "onPinEntered")
-    m.pinPad.observeField("cancel", "onPinCancel")
-    m.settings.observeField("event", "onSettingsEvent")
-    m.settings.observeField("back", "onSettingsBack")
-    m.settings.observeField("leave", "onSettingsLeave")
     m.loginTimer.observeField("fire", "onLoginTimer")
-    m.player.observeField("event", "onPlayerEvent")
+    m.player.observeField("event", "onPlayerEventShell")
     m.playerVideo.observeField("position", "onPlayerPosition")
     m.playerVideo.observeField("state", "onPlayerVideoState")
     m.scrobbleState = ""
@@ -205,6 +215,7 @@ sub init()
 
     applyTheme()
     if Auth_ShouldGate()
+        Auth_Ensure()
         Auth_Open("onboarding")
     else
         Profile_Startup()
@@ -217,9 +228,408 @@ sub init()
     m.uiWatch.duration = 0.5
     m.uiWatch.repeat = true
     m.uiWatch.observeField("fire", "onUiWatch")
-    m.uiWatch.control = "start"
+    if m.perfProfile <> "low" then m.uiWatch.control = "start"
     Log_Start()
 end sub
+
+' ---------------- Shell / Router lazy ----------------
+function Shell_Placeholder() as object
+    g = CreateObject("roSGNode", "Group")
+    if g <> invalid then g.visible = false
+    return g
+end function
+
+function Shell_IsReal(node as dynamic, kind as string) as boolean
+    if node = invalid then return false
+    try
+        if kind = "ProfilePicker" then return node.hasField("profiles")
+        if kind = "ProfilePin" then return node.hasField("cancel")
+        if kind = "SettingsScreen" then return node.hasField("reset")
+        if kind = "AuthScreen" then return node.hasField("qr")
+        if kind = "TrackAuth" then return node.hasField("info")
+        if kind = "PartyJoin" then return node.hasField("busy")
+        if kind = "PartyPanel" then return node.hasField("state")
+        if kind = "RatePanel" then return node.hasField("data")
+        return node.subtype() = kind
+    catch e
+        return false
+    end try
+end function
+
+sub Shell_CleanupHidden()
+    if m.profiles <> invalid and Shell_IsReal(m.profiles, "ProfilePicker") and not m.profiles.visible then Profile_Unload()
+    if m.settings <> invalid and Shell_IsReal(m.settings, "SettingsScreen") and not Bool_Of(m.settingsOpen, false) and not m.settings.visible then Settings_Unload()
+    if m.auth <> invalid and Shell_IsReal(m.auth, "AuthScreen") and not m.auth.visible then Auth_Unload()
+    if m.trackAuth <> invalid and Shell_IsReal(m.trackAuth, "TrackAuth") and not m.trackAuth.visible then Router_Detach(m.trackAuth)
+    if m.partyJoin <> invalid and Shell_IsReal(m.partyJoin, "PartyJoin") and not m.partyJoin.visible then PartyJoin_Unload()
+    if m.partyPanel <> invalid and Shell_IsReal(m.partyPanel, "PartyPanel") and not m.partyPanel.visible then PartyPanel_Unload()
+    if m.pinPad <> invalid and Shell_IsReal(m.pinPad, "ProfilePin") and not m.pinPad.visible and not Live_PageActive() then Pin_Unload()
+    if m.expanded <> invalid and not m.expanded.open then Expanded_Unload()
+    if m.updatePrompt <> invalid and not m.updatePrompt.visible then Update_Unload()
+    if m.ambient <> invalid and not m.ambient.active then Ambient_Unload()
+    if m.livePage <> invalid and not m.livePage.visible and not m.livePage.active and not Bool_Of(m.liveWatchOn, false) and m.page <> "live" and not Bool_Of(m.settingsOpen, false) then Live_Unload()
+    if m.ratePanel <> invalid and Shell_IsReal(m.ratePanel, "RatePanel") and not m.ratePanel.visible and not m.detailsOpen and not m.player.visible then RatePanel_Unload()
+    if m.trailerPlayer <> invalid and not Bool_Of(m.trailerOpen, false) and not m.details.visible then Trailer_Unload()
+    if m.keyboard <> invalid and m.page <> "search" and m.page <> "discover" then Keyboard_Unload()
+end sub
+
+function Live_PageActive() as boolean
+    if Bool_Of(m.liveWatchOn, false) then return true
+    if m.livePage <> invalid and (m.livePage.visible or m.livePage.active) then return true
+    return false
+end function
+
+function Shell_ShowPage(name as string)
+    if name = "live" and Live_On() then Live_Ensure()
+    if name = "search" or name = "discover" then Keyboard_Ensure()
+    showPage(name)
+    if name <> "search" and name <> "discover" then Keyboard_Unload()
+    Shell_CleanupHidden()
+end function
+
+sub Keyboard_Ensure()
+    if m.keyboard <> invalid then return
+    holder = m.top.findNode("keyboardHolder")
+    if holder = invalid then return
+    kb = CreateObject("roSGNode", "MiniKeyboard")
+    if kb = invalid then kb = CreateObject("roSGNode", "Keyboard")
+    if kb = invalid then return
+    if kb.hasField("textEditBox") and kb.textEditBox <> invalid then kb.textEditBox.maxTextLength = 100
+    if Str_Of(m.searchDraft) <> "" then kb.text = Str_Of(m.searchDraft)
+    holder.appendChild(kb)
+    kb.observeField("text", "onSearchText")
+    m.keyboard = kb
+end sub
+
+sub Keyboard_Unload()
+    if m.keyboard = invalid then return
+    kb = m.keyboard
+    m.keyboard = invalid
+    if m.searchTimer <> invalid then m.searchTimer.control = "stop"
+    try
+        if kb.hasField("text") then m.searchDraft = Str_Of(kb.text)
+        kb.unobserveField("text")
+        p = kb.getParent()
+        if p <> invalid then p.removeChild(kb)
+    catch e
+    end try
+end sub
+
+sub Live_Ensure()
+    if m.livePage <> invalid then return
+    if not Live_On() then return
+    node = CreateObject("roSGNode", "LiveScreen")
+    if node = invalid then return
+    node.id = "livePage"
+    node.visible = false
+    m.livePage = node
+    Router_Mount(m.screenHost, node)
+    node.observeField("event", "onLiveEvent")
+    Pin_Ensure()
+    if Live_Lists().Count() > 0 then node.reload = true
+end sub
+
+sub Live_Unload()
+    if m.livePage = invalid then return
+    node = m.livePage
+    m.livePage = invalid
+    Router_Detach(node)
+end sub
+
+sub Expanded_Ensure()
+    if m.expanded = invalid
+        m.expanded = CreateObject("roSGNode", "ExpandedCard")
+        if m.expanded = invalid then return
+        m.expanded.id = "expanded"
+    end if
+    Router_Mount(m.expandedHost, m.expanded)
+end sub
+
+sub Expanded_Unload()
+    if m.expanded = invalid then return
+    node = m.expanded
+    m.expanded = invalid
+    Router_Detach(node)
+end sub
+
+sub Ambient_Ensure()
+    if m.ambient = invalid
+        m.ambient = CreateObject("roSGNode", "AmbientMode")
+        if m.ambient = invalid then return
+        m.ambient.id = "ambient"
+        m.ambient.visible = false
+        m.ambient.observeField("closed", "Ambient_Close")
+    end if
+    Router_Mount(m.overlayHost, m.ambient)
+end sub
+
+sub Ambient_Unload()
+    if m.ambient = invalid then return
+    node = m.ambient
+    m.ambient = invalid
+    Router_Detach(node)
+end sub
+
+sub Update_Ensure()
+    if m.updatePrompt = invalid
+        m.updatePrompt = CreateObject("roSGNode", "UpdatePrompt")
+        if m.updatePrompt = invalid then return
+        m.updatePrompt.id = "updatePrompt"
+        m.updatePrompt.visible = false
+        m.updatePrompt.observeField("event", "onUpdateEvent")
+    end if
+    Router_Mount(m.overlayHost, m.updatePrompt)
+end sub
+
+sub Update_Unload()
+    if m.updatePrompt = invalid then return
+    node = m.updatePrompt
+    m.updatePrompt = invalid
+    Router_Detach(node)
+end sub
+
+sub Profile_Ensure()
+    if not Shell_IsReal(m.profiles, "ProfilePicker")
+        m.profiles = CreateObject("roSGNode", "ProfilePicker")
+        if m.profiles = invalid
+            m.profiles = Shell_Placeholder()
+            return
+        end if
+        m.profiles.id = "profiles"
+        m.profiles.visible = false
+        m.profiles.observeField("selected", "onProfileChosen")
+    end if
+    Router_Mount(m.overlayHost, m.profiles)
+end sub
+
+sub Profile_Unload()
+    if not Shell_IsReal(m.profiles, "ProfilePicker") then return
+    node = m.profiles
+    m.profiles = Shell_Placeholder()
+    Router_Detach(node)
+end sub
+
+sub Pin_Ensure()
+    if not Shell_IsReal(m.pinPad, "ProfilePin")
+        m.pinPad = CreateObject("roSGNode", "ProfilePin")
+        if m.pinPad = invalid
+            m.pinPad = Shell_Placeholder()
+            return
+        end if
+        m.pinPad.id = "pinPad"
+        m.pinPad.visible = false
+        m.pinPad.observeField("pin", "onPinEntered")
+        m.pinPad.observeField("cancel", "onPinCancel")
+    end if
+    Router_Mount(m.overlayHost, m.pinPad)
+end sub
+
+sub Pin_Unload()
+    if not Shell_IsReal(m.pinPad, "ProfilePin") then return
+    node = m.pinPad
+    m.pinPad = Shell_Placeholder()
+    Router_Detach(node)
+end sub
+
+sub Settings_Ensure()
+    if not Shell_IsReal(m.settings, "SettingsScreen")
+        m.settings = CreateObject("roSGNode", "SettingsScreen")
+        if m.settings = invalid
+            m.settings = Shell_Placeholder()
+            return
+        end if
+        m.settings.id = "settings"
+        m.settings.visible = false
+        m.settings.accent = Str_Of(m.accent)
+        m.settings.observeField("event", "onSettingsEventShell")
+        m.settings.observeField("back", "onSettingsBackShell")
+        m.settings.observeField("leave", "onSettingsLeaveShell")
+    end if
+    Router_Mount(m.screenHost, m.settings)
+end sub
+
+sub Settings_Unload()
+    if not Shell_IsReal(m.settings, "SettingsScreen") then return
+    node = m.settings
+    m.settings = Shell_Placeholder()
+    Router_Detach(node)
+end sub
+
+sub Auth_Ensure()
+    if not Shell_IsReal(m.auth, "AuthScreen")
+        m.auth = CreateObject("roSGNode", "AuthScreen")
+        if m.auth = invalid
+            m.auth = Shell_Placeholder()
+            return
+        end if
+        m.auth.id = "auth"
+        m.auth.visible = false
+        m.auth.observeField("event", "onAuthEvent")
+    end if
+    Router_Mount(m.overlayHost, m.auth)
+end sub
+
+sub Auth_Unload()
+    if not Shell_IsReal(m.auth, "AuthScreen") then return
+    node = m.auth
+    m.auth = Shell_Placeholder()
+    Router_Detach(node)
+end sub
+
+sub TrackAuth_Ensure()
+    if Local_IsRealTrackAuth() then
+        Router_Mount(m.overlayHost, m.trackAuth)
+        try
+            m.trackAuth.callFunc("onMount")
+        catch e
+        end try
+        return
+    end if
+    m.trackAuth = CreateObject("roSGNode", "TrackAuth")
+    if m.trackAuth = invalid then return
+    m.trackAuth.id = "trackAuth"
+    m.trackAuth.visible = false
+    m.trackAuth.observeField("event", "onTrackAuthEvent")
+    Router_Mount(m.overlayHost, m.trackAuth)
+end sub
+
+function Local_IsRealTrackAuth() as boolean
+    return Shell_IsReal(m.trackAuth, "TrackAuth")
+end function
+
+sub PartyJoin_Ensure()
+    if not Shell_IsReal(m.partyJoin, "PartyJoin")
+        m.partyJoin = CreateObject("roSGNode", "PartyJoin")
+        if m.partyJoin = invalid
+            m.partyJoin = Shell_Placeholder()
+            return
+        end if
+        m.partyJoin.id = "partyJoin"
+        m.partyJoin.visible = false
+        m.partyJoin.observeField("event", "onPartyJoinEventShell")
+    end if
+    Router_Mount(m.overlayHost, m.partyJoin)
+end sub
+
+sub PartyJoin_Unload()
+    if not Shell_IsReal(m.partyJoin, "PartyJoin") then return
+    node = m.partyJoin
+    m.partyJoin = Shell_Placeholder()
+    Router_Detach(node)
+end sub
+
+sub PartyPanel_Ensure()
+    if not Shell_IsReal(m.partyPanel, "PartyPanel")
+        m.partyPanel = CreateObject("roSGNode", "PartyPanel")
+        if m.partyPanel = invalid
+            m.partyPanel = Shell_Placeholder()
+            return
+        end if
+        m.partyPanel.id = "partyPanel"
+        m.partyPanel.visible = false
+        m.partyPanel.observeField("event", "onPartyPanelEventShell")
+    end if
+    Router_Mount(m.overlayHost, m.partyPanel)
+end sub
+
+sub PartyPanel_Unload()
+    if not Shell_IsReal(m.partyPanel, "PartyPanel") then return
+    node = m.partyPanel
+    m.partyPanel = Shell_Placeholder()
+    Router_Detach(node)
+end sub
+
+sub RatePanel_Ensure()
+    if not Shell_IsReal(m.ratePanel, "RatePanel")
+        m.ratePanel = CreateObject("roSGNode", "RatePanel")
+        if m.ratePanel = invalid
+            m.ratePanel = Shell_Placeholder()
+            return
+        end if
+        m.ratePanel.id = "ratePanel"
+        m.ratePanel.visible = false
+        m.ratePanel.observeField("result", "onRatePanel")
+    end if
+    Router_Mount(m.overlayHost, m.ratePanel)
+end sub
+
+sub RatePanel_Unload()
+    if not Shell_IsReal(m.ratePanel, "RatePanel") then return
+    node = m.ratePanel
+    m.ratePanel = Shell_Placeholder()
+    Router_Detach(node)
+end sub
+
+sub Trailer_Ensure()
+    if m.trailerPlayer = invalid
+        m.trailerPlayer = CreateObject("roSGNode", "TrailerPlayer")
+        if m.trailerPlayer = invalid then return
+        m.trailerPlayer.id = "trailerPlayer"
+        m.trailerPlayer.observeField("event", "onTrailerEventShell")
+    end if
+    m.trailerPlayer.visible = false
+    Router_Mount(m.overlayHost, m.trailerPlayer)
+end sub
+
+sub Trailer_Unload()
+    if m.trailerPlayer = invalid then return
+    node = m.trailerPlayer
+    m.trailerPlayer = invalid
+    Router_Detach(node)
+end sub
+
+sub onSettingsEventShell()
+    ev = m.settings.event
+    row = ""
+    if type(ev) = "roAssociativeArray" then row = Str_Of(ev.row)
+    if row = "nuvioLogin" then Auth_Ensure()
+    if row = "partyJoin" then PartyJoin_Ensure()
+    TrackAuth_Ensure()
+    onSettingsEvent()
+    Shell_CleanupHidden()
+end sub
+
+sub onSettingsBackShell()
+    onSettingsBack()
+    Shell_CleanupHidden()
+end sub
+
+sub onSettingsLeaveShell()
+    onSettingsLeave()
+end sub
+
+sub onPlayerEventShell()
+    ev = m.player.event
+    kind = ""
+    if type(ev) = "roAssociativeArray" then kind = Str_Of(ev.type)
+    if kind = "party" then PartyPanel_Ensure()
+    onPlayerEvent()
+    Shell_CleanupHidden()
+end sub
+
+sub onDetailsVisibleShell()
+    if m.details.visible
+        RatePanel_Ensure()
+        Trailer_Ensure()
+    else
+        Shell_CleanupHidden()
+    end if
+end sub
+
+sub onTrailerEventShell()
+    onTrailerEvent()
+end sub
+
+sub onPartyJoinEventShell()
+    onPartyJoinEvent()
+    Shell_CleanupHidden()
+end sub
+
+sub onPartyPanelEventShell()
+    onPartyPanelEvent()
+    Shell_CleanupHidden()
+end sub
+
 sub onStoreIndexDone()
     task = m.storeIndexTask
     if task = invalid then return
@@ -247,7 +657,7 @@ sub Log_Start()
     if mon <> invalid then mem = mem + " limit=" + Str_Any(mon.GetChannelMemoryLimit()) + " used=" + Str_Any(mon.GetMemoryLimitPercent()) + "%"
     lite = ""
     if App_Lite() then lite = " lite"
-    Dbg_Log("start " + App_Version() + " " + App_Edition() + lite + "  " + Str_Of(dev.GetModelDisplayName()) + " (" + Str_Of(dev.GetModel()) + ")  os=" + osText + "  gfx=" + Str_Of(dev.GetGraphicsPlatform()) + "  light=" + Perf_Light().ToStr() + " mode=" + Perf_Mode() + mem)
+    Dbg_Log("start " + App_Version() + " " + App_Edition() + lite + "  " + Str_Of(dev.GetModelDisplayName()) + " (" + Str_Of(dev.GetModel()) + ")  os=" + osText + "  gfx=" + Str_Of(dev.GetGraphicsPlatform()) + "  profile=" + Str_Of(m.perfProfile) + "  light=" + Perf_Light().ToStr() + " mode=" + Perf_Mode() + mem)
 end sub
 
 sub onSyncDirty()
@@ -306,7 +716,7 @@ sub applyTheme()
     m.global.accent = m.accent
     m.global.clock24 = Bool_Of(St_Pref("clock24"), false)
     m.list.accent = m.accent
-    m.settings.accent = m.accent
+    if m.settings <> invalid and m.settings.hasField("accent") then m.settings.accent = m.accent
     m.details.accent = m.accent
     m.player.accent = m.accent
     m.nav.accent = m.accent
@@ -335,6 +745,8 @@ sub applyTheme()
 end sub
 
 sub showProfiles()
+    Shell_CleanupHidden()
+    Profile_Ensure()
     list = []
     profiles = St_Profiles()
     for i = 0 to profiles.Count() - 1
@@ -378,6 +790,7 @@ sub onProfileChosen()
 end sub
 
 sub Pin_Open(profile as object)
+    Pin_Ensure()
     m.pinProfile = profile
     m.pinPad.name = Str_Of(profile.name)
     m.pinPad.error = ""
@@ -387,9 +800,12 @@ sub Pin_Open(profile as object)
 end sub
 
 sub Pin_Close()
-    m.pinPad.visible = false
+    if Shell_IsReal(m.pinPad, "ProfilePin") then m.pinPad.visible = false
     m.pinTask = invalid
-    m.profiles.setFocus(true)
+    if not Live_PageActive() then
+        Pin_Unload()
+    end if
+    if Shell_IsReal(m.profiles, "ProfilePicker") then m.profiles.setFocus(true)
 end sub
 
 sub onPinCancel()
@@ -426,6 +842,7 @@ sub onPinVerified(event as object)
     if r.unlocked = true
         pid = m.pinProfile.id
         m.pinPad.visible = false
+        Pin_Unload()
         Profile_Enter(pid)
         return
     end if
@@ -440,6 +857,7 @@ sub Profile_Enter(pid as string)
     changed = St_Settings().active <> pid or not m.homeLoaded
     St_SetActiveProfile(pid)
     m.profiles.visible = false
+    Profile_Unload()
     applyTheme()
     if changed
         m.needsReload = true
@@ -449,7 +867,7 @@ sub Profile_Enter(pid as string)
         m.homeRows.content = invalid
         m.homeRows.visible = false
         m.area = "page"
-        showPage("home")
+        Shell_ShowPage("home")
         if not m.homeRows.isInFocusChain() and not overlayOpen() then Focus_Scene()
         startQuietSync()
     else
@@ -687,7 +1105,9 @@ sub onUiWatch()
     gap = now - ToInt(m.uiLast, now)
     m.uiLast = now
     if gap > 2000
-        Dbg_Log("stall " + gap.ToStr() + "ms after " + Str_Of(m.lastAct) + " | " + Str_Of(m.global.uiAct))
+        last = Str_Of(m.lastAct)
+        if m.global.hasField("uiAct") then last = last + " | " + Str_Of(m.global.uiAct)
+        Dbg_Log("stall " + gap.ToStr() + "ms after " + last)
         m.uiStalls = ToInt(m.uiStalls, 0) + 1
         if m.uiStalls = 3 and Perf_Mode() = "auto" and not Perf_Light()
             Perf_Learn()
@@ -804,6 +1224,15 @@ sub Home_Refocus()
     focusPage()
 end sub
 
+sub scheduleExpand()
+    if not m.expandEnabled then return
+    if m.ui = invalid or m.page = "library" or m.page = "search" or m.page = "discover" then return
+    if not m.ui.expandOn and not m.ui.expandTrailer then return
+    m.expandTimer.duration = m.ui.expandDelay
+    m.expandTimer.control = "stop"
+    m.expandTimer.control = "start"
+end sub
+
 sub showEmptyState(addonCount as integer, failed as integer)
     if Live_HomeOnly() then return
     url = Net_ServerUrl()
@@ -836,43 +1265,59 @@ sub showEmptyState(addonCount as integer, failed as integer)
 end sub
 
 function overlayOpen() as boolean
-    return m.ambient.active or m.sheet.visible or m.ratePanel.visible or m.updatePrompt.visible or m.auth.visible or m.trackAuth.visible or m.partyPanel.visible or m.partyJoin.visible or m.player.visible or m.trailerOpen or m.profiles.visible or m.streamsOpen or m.stack.Count() > 0 or m.detailsOpen or m.settingsOpen
+    if m.ambient <> invalid and m.ambient.active then return true
+    if m.sheet.visible then return true
+    if m.ratePanel <> invalid and m.ratePanel.visible then return true
+    if m.updatePrompt <> invalid and m.updatePrompt.visible then return true
+    if m.auth <> invalid and m.auth.visible then return true
+    if m.trackAuth <> invalid and m.trackAuth.visible then return true
+    if m.partyPanel <> invalid and m.partyPanel.visible then return true
+    if m.partyJoin <> invalid and m.partyJoin.visible then return true
+    if m.player.visible then return true
+    if Bool_Of(m.trailerOpen, false) then return true
+    if m.profiles <> invalid and m.profiles.visible then return true
+    if m.streamsOpen then return true
+    if m.stack.Count() > 0 then return true
+    if m.detailsOpen then return true
+    if Bool_Of(m.settingsOpen, false) then return true
+    return false
 end function
 
 sub focusCurrent()
     if Bool_Of(m.immersiveOn, false) then Hero_EndImmersive()
     if m.top.dialog <> invalid then return
-    if m.ambient.active
+    Shell_CleanupHidden()
+    if m.ambient <> invalid and m.ambient.active
         m.ambient.setFocus(true)
         return
     end if
-    if m.ratePanel.visible
+    if m.ratePanel <> invalid and m.ratePanel.visible
         m.ratePanel.setFocus(true)
         return
     end if
     if m.sheet.visible
         m.sheet.setFocus(true)
-    else if m.updatePrompt.visible
+    else if m.updatePrompt <> invalid and m.updatePrompt.visible
         m.updatePrompt.setFocus(true)
-    else if m.auth.visible
+    else if m.auth <> invalid and m.auth.visible
         m.auth.setFocus(true)
-    else if m.trackAuth.visible
+    else if m.trackAuth <> invalid and m.trackAuth.visible
         m.trackAuth.setFocus(true)
-    else if m.partyPanel.visible
+    else if m.partyPanel <> invalid and m.partyPanel.visible
         m.partyPanel.setFocus(true)
-    else if m.partyJoin.visible
+    else if m.partyJoin <> invalid and m.partyJoin.visible
         m.partyJoin.setFocus(true)
-    else if m.trailerOpen
+    else if Bool_Of(m.trailerOpen, false) and m.trailerPlayer <> invalid
         m.trailerPlayer.setFocus(true)
     else if m.player.visible
         m.player.setFocus(true)
     else if m.streamsOpen
         m.streamsScreen.setFocus(true)
-    else if m.profiles.visible
+    else if m.profiles <> invalid and m.profiles.visible
         m.profiles.setFocus(true)
     else if m.stack.Count() > 0
         m.list.setFocus(true)
-    else if m.settingsOpen
+    else if Bool_Of(m.settingsOpen, false) and Shell_IsReal(m.settings, "SettingsScreen")
         m.settings.setFocus(true)
     else if m.detailsOpen and not m.details.visible and m.ctx <> invalid and Bool_Of(m.ctx.direct, false)
         closeDetails(true)
@@ -910,20 +1355,26 @@ sub onSettingsLeave()
     m.nav.setFocus(true)
 end sub
 
+sub Shell_OpenSettings()
+    Settings_Ensure()
+    openSettings()
+end sub
+
 sub onNavChosen()
     m.lastAct = "onNavChosen"
     choice = m.nav.chosen
     if m.settingsOpen and choice <> "settings"
         m.settingsOpen = false
-        m.settings.visible = false
+        if Shell_IsReal(m.settings, "SettingsScreen") then m.settings.visible = false
+        Settings_Unload()
     end if
     if choice = "profile"
         showProfiles()
     else if choice = "settings"
-        openSettings()
+        Shell_OpenSettings()
     else
         m.area = "page"
-        showPage(choice)
+        Shell_ShowPage(choice)
     end if
 end sub
 
@@ -939,6 +1390,7 @@ end function
 sub onRowsMove(event as object)
     m.lastAct = "onRowsMove"
     if m.gifArt = invalid then return
+    if m.gifLayer = invalid or m.gifUrl = "" then return
     if not m.gifLayer.visible and m.gifUrl = "" then return
     rows = event.getRoSGNode()
     focus = rows.rowItemFocused
@@ -950,8 +1402,9 @@ sub onRowFocused(event as object)
     m.lastAct = "onRowFocused"
     Ambient_Poke()
     Gif_Hide()
-    if m.global.gifCard <> invalid then m.gifTimer.control = "start"
+    if m.gifsEnabled and m.gifTimer <> invalid and m.global.gifCard <> invalid then m.gifTimer.control = "start"
     hideExpanded()
+    scheduleExpand()
     rows = event.getRoSGNode()
     if rows.isSameNode(m.searchRows) then return
     m.heroRows = rows
@@ -1058,6 +1511,7 @@ sub onRowSelected(event as object)
         Cloud_Open()
         return
     end if
+    if item.hasField("channelKey") then Live_Ensure()
     if Live_Select(item) then return
     if item.itemType = "folder"
         openFolder(item)
@@ -1156,7 +1610,7 @@ sub onFolderLoaded(event as object)
         m.libraryRows.content = root
         applyRowSizes(m.libraryRows)
         m.area = "page"
-        showPage("folder")
+        Shell_ShowPage("folder")
     catch e
         Grid_Error(e)
     end try
@@ -1363,16 +1817,25 @@ sub onMemWarning()
     if m.memWarnAt <> invalid and m.memWarnClock.TotalMilliseconds() - m.memWarnAt < 2000 then return
     m.memWarnAt = m.memWarnClock.TotalMilliseconds()
     Poster_Stop()
+    hideExpanded()
     Gif_Hide()
     m.gifUrl = ""
-    m.global.gifUrl = ""
-    m.global.gifCard = invalid
+    if m.global.hasField("gifUrl") then m.global.gifUrl = ""
+    if m.global.hasField("gifCard") then m.global.gifCard = invalid
     m.metaCache = {}
     m.metaCacheCount = 0
     m.logoCache = {}
     m.posterMap = {}
     m.posterOrder = []
-    Dbg_Log("memory released" + Dbg_Mem())
+    Shell_CleanupHidden()
+    if m.perfProfile <> "low"
+        m.perfProfile = "low"
+        m.expandEnabled = false
+        m.gifsEnabled = false
+        if m.global.hasField("perfProfile") then m.global.perfProfile = "low"
+        Gif_Hide()
+    end if
+    Dbg_Log("memory released" + Dbg_Mem() + " profile=" + Str_Of(m.perfProfile))
 end sub
 
 sub Launch_Done()
@@ -1435,8 +1898,10 @@ sub onServerChanged()
         m.list.visible = false
         closeDetails(false)
         m.profiles.visible = false
+        Profile_Unload()
         m.area = "page"
-        showPage("search")
+        Shell_ShowPage("search")
+        Keyboard_Ensure()
         m.keyboard.text = m.server.searchQuery
         runSearch(m.server.searchQuery)
         St_AddSearch(m.server.searchQuery)
@@ -1460,7 +1925,7 @@ sub onServerChanged()
     end if
     if what = "theme"
         applyTheme()
-        refreshSettings()
+        if Bool_Of(m.settingsOpen, false) then refreshSettings()
         if m.stack.Count() > 0 and not m.player.visible then renderMenu(m.stack.Peek().focus)
         return
     end if
@@ -1545,7 +2010,7 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if press then m.lastAct = "key " + key + " " + Str_Of(m.page) + "/" + Str_Of(m.area)
     Ambient_Poke()
-    if m.ambient.active
+    if m.ambient <> invalid and m.ambient.active
         if press then Ambient_Close()
         return true
     end if
@@ -1573,6 +2038,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     if key = "back" and m.profiles.visible and Bool_Of(m.homeLoaded, false)
         m.profiles.visible = false
+        Profile_Unload()
         focusCurrent()
         return true
     end if
@@ -1580,11 +2046,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if m.area = "nav"
         if key = "back" and m.page <> "home"
             m.area = "page"
-            showPage("home")
+            Shell_ShowPage("home")
             return true
         end if
         if key = "options"
-            openSettings()
+            Shell_OpenSettings()
             return true
         end if
         return false
@@ -1597,7 +2063,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if m.page = "discover" then return Disc_Key(key)
     if m.page = "folder" and key = "back"
         m.area = "page"
-        showPage("home")
+        Shell_ShowPage("home")
         return true
     end if
     if key = "left" or key = "back"
@@ -1634,7 +2100,10 @@ sub hideExpanded()
         m.hero.trailer = {}
     end if
     if Bool_Of(m.immersiveOn, false) then Rows_Restore()
-    if m.expanded.open then m.expanded.open = false
+    if m.expanded <> invalid
+        if m.expanded.open then m.expanded.open = false
+        Expanded_Unload()
+    end if
     if m.expandRows <> invalid
         m.expandRows.focusBitmapBlendColor = "0xFFFFFFFF"
         m.expandRows = invalid
@@ -1643,17 +2112,18 @@ end sub
 
 sub onExpandTimer()
     m.lastAct = "onExpandTimer"
-    card = m.global.focusCard
-    if card = invalid or m.busy or m.area <> "page" or overlayOpen() then return
-    if not card.itemHasFocus then return
+    if not m.expandEnabled then return
+    if m.perfProfile = "low" then return
+    if m.busy or m.area <> "page" or overlayOpen() then return
     rows = activeRows()
     if rows = invalid or not rows.isInFocusChain() then return
-    item = card.itemContent
+    focus = rows.rowItemFocused
+    if type(focus) <> "roArray" or focus.Count() < 2 or rows.content = invalid then return
+    item = getRowItem(rows, focus)
     if item = invalid then return
     if item.hasField("heroCard") then return
     if item.itemType = "folder" or item.itemType = "seeall" or m.page = "library" or m.page = "search" or m.page = "discover" then return
-    focus = rows.rowItemFocused
-    if type(focus) = "roArray" and focus.Count() > 0 and rows.content <> invalid
+    if focus[0] >= 0 and focus[0] < rows.content.getChildCount()
         row = rows.content.getChild(focus[0])
         if Cw_IsRow(row) then return
     end if
@@ -1669,6 +2139,8 @@ end sub
 sub openExpanded(rows as object, item as object, meta as dynamic)
     rect = Rows_FocusRect(rows)
     if rect = invalid then return
+    Expanded_Ensure()
+    if m.expanded = invalid then return
     h = rect.h
     toW = Int(rect.w * 2.66)
     x = rect.x
@@ -1677,7 +2149,7 @@ sub openExpanded(rows as object, item as object, meta as dynamic)
     background = hd.background
     if background = "" and Left(item.metaId, 2) = "tt" then background = Img_Background(item.metaId)
     parent = item.getParent()
-    m.global.expandRow = parent
+    if m.global.hasField("expandRow") then m.global.setField("expandRow", parent)
     idx = -1
     if item.hasField("idx")
         idx = item.idx
@@ -1686,7 +2158,7 @@ sub openExpanded(rows as object, item as object, meta as dynamic)
             if parent.getChild(i).isSameNode(item) then idx = i
         end for
     end if
-    m.global.expandIndex = idx
+    if m.global.hasField("expandIndex") then m.global.setField("expandIndex", idx)
     m.expanded.data = { x: x, y: rect.y, h: h, fromW: rect.w, toW: toW, background: background, logo: Logo_Local(Img_Sized(Str_Of(hd.logo), "w500")), title: hd.title }
     m.expanded.open = true
     m.expandRows = rows
@@ -1774,7 +2246,7 @@ sub onCardTrailer(event as object)
         m.hero.trailer = full
         return
     end if
-    if not m.expanded.open then return
+    if m.expanded = invalid or not m.expanded.open then return
     m.expanded.muted = m.ui.expandMuted
     m.expanded.trailer = r
 end sub
@@ -1847,9 +2319,12 @@ end sub
 
 sub onUpdateTimer()
     m.lastAct = "onUpdateTimer"
-    if m.updateInfo = invalid or m.updatePrompt.visible then return
+    if m.updateInfo = invalid then return
+    if m.updatePrompt <> invalid and m.updatePrompt.visible then return
     if overlayOpen() or m.top.dialog <> invalid or m.page <> "home" then return
     m.updateTimer.control = "stop"
+    Update_Ensure()
+    if m.updatePrompt = invalid then return
     m.updatePrompt.info = m.updateInfo
     m.updatePrompt.visible = true
     m.updatePrompt.setFocus(true)
@@ -1859,7 +2334,8 @@ sub onUpdateEvent()
     m.lastAct = "onUpdateEvent"
     if m.updateInfo <> invalid then St_Set("updateSeen", Str_Of(m.updateInfo.tag))
     m.updateInfo = invalid
-    m.updatePrompt.visible = false
+    if m.updatePrompt <> invalid then m.updatePrompt.visible = false
+    Update_Unload()
     focusCurrent()
 end sub
 
@@ -1878,7 +2354,7 @@ sub onHeroImmersive()
     Gif_Hide()
     m.expandTimer.control = "stop"
     m.homeRows.opacity = 0
-    m.expanded.opacity = 0
+    if m.expanded <> invalid then m.expanded.opacity = 0
     m.nav.opacity = 0
     m.top.setFocus(true)
 end sub
@@ -1893,7 +2369,7 @@ sub Rows_Restore()
     was = Bool_Of(m.immersiveOn, false)
     m.immersiveOn = false
     m.homeRows.opacity = 1
-    m.expanded.opacity = 1
+    if m.expanded <> invalid then m.expanded.opacity = 1
     m.nav.opacity = 1
     if was and (m.top.hasFocus() or m.hero.hasFocus()) then focusCurrent()
 end sub
@@ -1963,7 +2439,7 @@ end function
 
 sub onAmbientTimer()
     m.lastAct = "onAmbientTimer"
-    if m.ambient.active then return
+    if m.ambient <> invalid and m.ambient.active then return
     if not Ambient_Allowed()
         Ambient_Poke()
         return
@@ -1982,13 +2458,15 @@ sub onAmbientTimer()
         m.hero.trailer = {}
     end if
     Gif_Hide()
+    Ambient_Ensure()
+    if m.ambient = invalid then return
     m.ambient.slides = slides
     m.ambient.active = true
 end sub
 
 sub Ambient_Close()
     m.lastAct = "Ambient_Close"
-    if not m.ambient.active then return
+    if m.ambient = invalid or not m.ambient.active then return
     m.ambient.active = false
     Ambient_Poke()
     focusCurrent()
@@ -2068,30 +2546,49 @@ function Ambient_Slide(item as object) as dynamic
 end function
 
 function Gif_Bind() as boolean
-    if m.gifArt <> invalid then return true
-    art = m.top.findNode("gifArt")
-    layer = m.top.findNode("gifLayer")
-    if art = invalid or layer = invalid then return false
+    if m.gifArt <> invalid and m.gifLayer <> invalid then return true
+    if not Bool_Of(m.gifsEnabled, false) then return false
+    if m.gifHost = invalid then m.gifHost = m.top.findNode("gifHost")
+    if m.gifHost = invalid then return false
+    layer = CreateObject("roSGNode", "Group")
+    if layer = invalid then return false
+    layer.id = "gifLayer"
+    layer.visible = false
+    art = CreateObject("roSGNode", "Group")
+    art.id = "gifArt"
+    layer.appendChild(art)
+    caps = CreateObject("roSGNode", "Group")
+    caps.id = "gifCaps"
+    layer.appendChild(caps)
+    ring = CreateObject("roSGNode", "Poster")
+    ring.id = "gifRing"
+    ring.uri = "pkg:/images/iring.9.png"
+    layer.appendChild(ring)
+    m.gifHost.appendChild(layer)
     m.gifArt = art
     m.gifLayer = layer
-    m.gifRing = m.top.findNode("gifRing")
+    m.gifCaps = caps
+    m.gifRing = ring
     return true
 end function
 
 sub onGifCard()
     m.lastAct = "onGifCard"
-    Gif_Bind()
+    if not Bool_Of(m.gifsEnabled, false) then return
+    if not Gif_Bind() then return
     Gif_Hide()
-    if m.gifArt = invalid or m.global.gifCard = invalid or m.global.gifUrl = "" then return
+    if m.gifArt = invalid or not m.global.hasField("gifCard") then return
+    if m.global.gifCard = invalid or m.global.gifUrl = "" then return
+    if m.gifTimer = invalid then return
     m.gifTimer.control = "stop"
     m.gifTimer.control = "start"
 end sub
 
 sub Gif_Hide()
-    m.gifTimer.control = "stop"
-    m.gifWait.control = "stop"
-    m.gifTick.control = "stop"
-    m.gifLayer.visible = false
+    if m.gifTimer <> invalid then m.gifTimer.control = "stop"
+    if m.gifWait <> invalid then m.gifWait.control = "stop"
+    if m.gifTick <> invalid then m.gifTick.control = "stop"
+    if m.gifLayer <> invalid then m.gifLayer.visible = false
     Gif_CardArt(true)
     for each p in m.gifPosters
         p.unobserveField("loadStatus")
@@ -2111,10 +2608,12 @@ end sub
 
 sub Gif_Show()
     m.lastAct = "Gif_Show"
-    Gif_Bind()
+    if not Bool_Of(m.gifsEnabled, false) then return
+    if not Gif_Bind() then return
+    if not m.global.hasField("gifCard") or not m.global.hasField("gifUrl") then return
     card = m.global.gifCard
     url = m.global.gifUrl
-    if m.gifArt = invalid or card = invalid or url = "" or overlayOpen() or m.top.dialog <> invalid then return
+    if m.gifArt = invalid or m.gifLayer = invalid or card = invalid or url = "" or overlayOpen() or m.top.dialog <> invalid then return
     w = Int(card.width)
     h = Int(card.height)
     if w <= 0 or h <= 0 then return
@@ -2122,10 +2621,12 @@ sub Gif_Show()
     if spot = invalid then return
     m.gifLayer.translation = spot
     m.gifArt.translation = [6, 6]
-    m.gifRing.width = w
-    m.gifRing.height = h
-    m.gifRing.blendColor = m.accent
-    Mask_Caps(m.top.findNode("gifCaps"), w, h, 22, "0x0C0C0FFF", true)
+    if m.gifRing <> invalid
+        m.gifRing.width = w
+        m.gifRing.height = h
+        m.gifRing.blendColor = m.accent
+    end if
+    Mask_Caps(m.gifCaps, w, h, 22, "0x0C0C0FFF", true)
     low = LCase(url)
     if Instr(1, low, "giphy.com") > 0 and Instr(1, low, ".mp4") > 0 then url = url.Replace(".mp4", ".gif")
     if Instr(1, LCase(url), ".mp4") > 0 then return
@@ -2160,6 +2661,7 @@ function Gif_FrameUrl(index as integer) as string
 end function
 
 sub Gif_Load()
+    if m.gifWait = invalid or m.gifTick = invalid then return
     m.gifWait.control = "stop"
     m.gifTick.control = "stop"
     m.gifPlayed = false
@@ -2238,6 +2740,8 @@ sub onGifFrame(event as object)
 end sub
 
 sub Gif_Start()
+    if m.gifLayer = invalid or m.gifWait = invalid or m.gifTick = invalid then return
+    if not m.global.hasField("gifCard") then return
     m.gifPlayed = true
     m.gifWait.control = "stop"
     m.gifLayer.visible = m.global.gifCard <> invalid and not overlayOpen()
@@ -2284,8 +2788,8 @@ sub Gif_Next()
     if m.gifUrl = "" then return
     if m.gifStage >= 1
         m.gifLastState = "error (" + m.gifStage.ToStr() + ")"
-        m.gifWait.control = "stop"
-        m.gifLayer.visible = false
+        if m.gifWait <> invalid then m.gifWait.control = "stop"
+        if m.gifLayer <> invalid then m.gifLayer.visible = false
         Gif_CardArt(true)
         return
     end if
@@ -2338,6 +2842,7 @@ sub Gif_CardArt(show as boolean)
         m.gifHidden = invalid
         return
     end if
+    if not m.global.hasField("gifCard") then return
     card = m.global.gifCard
     if card = invalid then return
     art = card.findNode("art")

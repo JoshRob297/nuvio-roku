@@ -1,6 +1,6 @@
 sub init()
     m.guideGroup = m.top.findNode("guide")
-    m.video = m.top.findNode("video")
+    m.video = invalid
     m.watch = m.top.findNode("watch")
     m.topTitle = m.top.findNode("topTitle")
     m.topGroup = m.top.findNode("topGroup")
@@ -74,7 +74,69 @@ sub init()
     Live_ResetWindow()
     Groups_Init()
     Watch_Init()
-    m.video.observeField("state", "onVideoState")
+    Live_VideoEnsure()
+end sub
+
+sub Live_VideoEnsure()
+    if m.video <> invalid then return
+    v = CreateObject("roSGNode", "Video")
+    if v = invalid then return
+    v.id = "video"
+    v.translation = [1302, 112]
+    v.width = 498
+    v.height = 280
+    v.enableUI = false
+    v.focusable = false
+    m.top.insertChild(v, 2)
+    v.observeField("state", "onVideoState")
+    m.video = v
+end sub
+
+sub Live_VideoDrop()
+    v = m.video
+    m.video = invalid
+    if v = invalid then return
+    try
+        v.unobserveField("state")
+        v.control = "stop"
+        v.content = invalid
+        p = v.getParent()
+        if p <> invalid then p.removeChild(v)
+    catch e
+    end try
+end sub
+
+sub onUnmount()
+    if m.previewTimer <> invalid then m.previewTimer.control = "stop"
+    if m.clockTimer <> invalid then m.clockTimer.control = "stop"
+    if m.watchdog <> invalid then m.watchdog.control = "stop"
+    if m.retryTimer <> invalid then m.retryTimer.control = "stop"
+    if m.barTimer <> invalid then m.barTimer.control = "stop"
+    if m.zapTimer <> invalid then m.zapTimer.control = "stop"
+    if m.ovTimer <> invalid then m.ovTimer.control = "stop"
+    Live_StopTasks()
+    m.loading = false
+    m.epgLoading = false
+    if m.artImg <> invalid then m.artImg.unobserveField("loadStatus")
+    Live_VideoDrop()
+end sub
+
+sub Live_StopTasks()
+    for each t in [m.loadTask, m.guideTask, m.artTask]
+        if t <> invalid
+            try
+                t.unobserveField("channels")
+                t.unobserveField("result")
+                t.unobserveField("progress")
+                t.unobserveField("vod")
+                t.control = "STOP"
+            catch e
+            end try
+        end if
+    end for
+    m.loadTask = invalid
+    m.guideTask = invalid
+    m.artTask = invalid
 end sub
 
 sub Live_PrefsLoad()
@@ -140,7 +202,7 @@ sub Live_ApplyPreviewPref()
     m.infoDesc.width = w
     m.infoW = w
     if m.mode = "guide"
-        m.video.visible = on and m.playingKey <> ""
+        if m.video <> invalid then m.video.visible = on and m.playingKey <> ""
         if not on and m.playingKey <> "" then Live_StopVideo()
     end if
 end sub
@@ -233,7 +295,7 @@ function Live_Number(vp as integer) as string
 end function
 
 sub onActive()
-    m.global.setField("uiAct", "LiveScreen.onActive")
+    Live_VideoEnsure()
     if m.top.active then Live_ProfileChanged()
     if m.top.active
         Live_FavLoad()
@@ -266,7 +328,6 @@ sub Live_StartLast()
 end sub
 
 sub onReload()
-    m.global.setField("uiAct", "LiveScreen.onReload")
     m.loaded = false
     m.guide = {}
     m.guideAsked = {}
@@ -301,12 +362,10 @@ sub Live_Load(force as boolean)
 end sub
 
 sub onVodReady()
-    m.global.setField("uiAct", "LiveScreen.onVodReady")
     m.top.event = { action: "vod" }
 end sub
 
 sub onChannels(event as object)
-    m.global.setField("uiAct", "LiveScreen.onChannels")
     pt = CreateObject("roTimespan")
     m.lastAct = "onChannels"
     onChannels_Run(event)
@@ -347,7 +406,6 @@ sub onChannels_Run(event as object)
 end sub
 
 sub onEpgDone(event as object)
-    m.global.setField("uiAct", "LiveScreen.onEpgDone")
     pt = CreateObject("roTimespan")
     m.lastAct = "onEpgDone"
     onEpgDone_Run(event)
@@ -373,7 +431,6 @@ sub onEpgDone_Run(event as object)
 end sub
 
 sub onEpgProgress(event as object)
-    m.global.setField("uiAct", "LiveScreen.onEpgProgress")
     task = event.getRoSGNode()
     if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
     pr = task.progress
@@ -551,7 +608,6 @@ sub Live_AskGuide()
 end sub
 
 sub onGuide(event as object)
-    m.global.setField("uiAct", "LiveScreen.onGuide")
     task = event.getRoSGNode()
     if m.guideTask = invalid or not task.isSameNode(m.guideTask) then return
     m.guideTask = invalid
@@ -996,7 +1052,6 @@ sub Live_RenderInfo()
 end sub
 
 sub onClockTimer()
-    m.global.setField("uiAct", "LiveScreen.onClockTimer")
     Live_ClockText()
     if m.mode = "watch"
         Watch_Paint()
@@ -1018,7 +1073,6 @@ sub Live_SchedulePreview()
 end sub
 
 sub onPreviewTimer()
-    m.global.setField("uiAct", "LiveScreen.onPreviewTimer")
     if m.mode <> "guide" or m.zone <> "grid" or not m.top.active or not Bool_Of(m.prefs.preview, true) then return
     c = Live_Chan(m.sel)
     if c = invalid then return
@@ -1046,7 +1100,7 @@ sub Live_PlayAlt(c as object, idx as integer)
     m.attempt = 0
     m.tracksApplied = false
     Live_StartUrl(Iptv_PlayUrlUi(Str_Of(alts[idx].u)), Live_Name(c))
-    if m.video.hasField("mute") then m.video.mute = false
+    if m.video <> invalid and m.video.hasField("mute") then m.video.mute = false
 end sub
 
 function Iptv_PlayUrlUi(url as string) as string
@@ -1073,6 +1127,8 @@ sub Live_StartUrl(url as string, title as string)
         content.streamFormat = "hls"
     end if
     content.HttpHeaders = ["User-Agent: VLC/3.0.20 LibVLC/3.0.20"]
+    Live_VideoEnsure()
+    if m.video = invalid then return
     m.video.control = "stop"
     m.video.content = content
     m.video.control = "play"
@@ -1085,8 +1141,10 @@ sub Live_StartUrl(url as string, title as string)
 end sub
 
 sub Live_StopVideo()
-    m.video.control = "stop"
-    m.video.content = invalid
+    if m.video <> invalid
+        m.video.control = "stop"
+        m.video.content = invalid
+    end if
     m.playingKey = ""
     m.watchdog.control = "stop"
     m.retryTimer.control = "stop"
@@ -1099,7 +1157,7 @@ function Live_PlayingChan() as dynamic
 end function
 
 sub onVideoState()
-    m.global.setField("uiAct", "LiveScreen.onVideoState")
+    if m.video = invalid then return
     st = m.video.state
     if st = "error" or (st = "finished" and m.playingKey <> "")
         Live_Trouble(st = "error")
@@ -1158,7 +1216,6 @@ sub Live_Trouble(isError as boolean)
 end sub
 
 sub onRetryTimer()
-    m.global.setField("uiAct", "LiveScreen.onRetryTimer")
     c = Live_PlayingChan()
     if c = invalid then return
     keep = m.reconnects
@@ -1167,7 +1224,6 @@ sub onRetryTimer()
 end sub
 
 sub onWatchdog()
-    m.global.setField("uiAct", "LiveScreen.onWatchdog")
     if m.playingKey = "" or m.video.content = invalid then return
     st = m.video.state
     if st = "buffering"
@@ -1265,7 +1321,6 @@ sub Live_PlayKey(key as string)
 end sub
 
 sub onCommand()
-    m.global.setField("uiAct", "LiveScreen.onCommand")
     cmd = m.top.command
     if cmd = invalid then return
     action = Str_Of(cmd.action)
@@ -1435,7 +1490,6 @@ function Live_Options() as object
 end function
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "LiveScreen.onKeyEvent")
     if not press then return false
     if key <> "options" and m.global.passStar then m.global.passStar = false
     if m.zone = "groups" then return Groups_Key(key)
@@ -1543,7 +1597,6 @@ function Live_GridKey(key as string) as boolean
 end function
 
 sub onArtImg()
-    m.global.setField("uiAct", "LiveScreen.onArtImg")
     st = m.artImg.loadStatus
     if not m.artEpg or m.artImg.uri = "" then return
     bad = st = "failed"
@@ -1586,7 +1639,6 @@ sub Live_AskArt()
 end sub
 
 sub onArt(event as object)
-    m.global.setField("uiAct", "LiveScreen.onArt")
     task = event.getRoSGNode()
     if m.artTask = invalid or not task.isSameNode(m.artTask) then return
     m.artTask = invalid

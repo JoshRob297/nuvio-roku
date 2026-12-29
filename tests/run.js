@@ -246,6 +246,7 @@ const suites = [
   { name: "test_i18n.brs", files: [...core, assertLib] },
   { name: "test_util_pure.brs", files: [...corePure, assertLib] },
   { name: "test_http_swr.brs", files: [...core, p("components/Http.brs"), p("components/Store.brs"), p("components/Playback.brs"), assertLib] },
+  { name: "test_device_profile.brs", files: [...corePure, p("components/core/DeviceProfile.brs"), p("components/ui/Router.brs"), assertLib] },
 ];
 
 function runSuite(suite) {

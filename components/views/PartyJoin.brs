@@ -33,7 +33,6 @@ sub init()
 end sub
 
 sub onReset()
-    m.global.setField("uiAct", "PartyJoin.onReset")
     m.code = ""
     m.row = 0
     m.col = 0
@@ -43,7 +42,6 @@ sub onReset()
 end sub
 
 sub onProfile()
-    m.global.setField("uiAct", "PartyJoin.onProfile")
     p = m.top.profile
     m.seats.removeChildrenIndex(m.seats.getChildCount(), 0)
     if p = invalid then return
@@ -63,7 +61,6 @@ sub onProfile()
 end sub
 
 sub onStatus()
-    m.global.setField("uiAct", "PartyJoin.onStatus")
     m.status.text = m.top.status
 end sub
 
@@ -148,7 +145,6 @@ function canJoin() as boolean
 end function
 
 sub paint()
-    if m.global.hasField("uiAct") then m.global.setField("uiAct", "PartyJoin.paint")
     if m.keyNodes = invalid then return
     for r = 0 to m.keyNodes.Count() - 1
         for c = 0 to m.keyNodes[r].Count() - 1
@@ -190,7 +186,6 @@ sub pressKey(k as string)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "PartyJoin.onKeyEvent")
     if not press then return true
     if key = "back"
         m.top.event = { type: "back" }
@@ -226,3 +221,9 @@ function Str_Of(v as dynamic) as string
     if GetInterface(v, "ifString") <> invalid then return v
     return ""
 end function
+
+sub onUnmount()
+    if m.seats <> invalid and m.seats.getChildCount() > 0 then m.seats.removeChildrenIndex(m.seats.getChildCount(), 0)
+    if m.keysGroup <> invalid and m.keysGroup.getChildCount() > 0 then m.keysGroup.removeChildrenIndex(m.keysGroup.getChildCount(), 0)
+    if m.slots <> invalid and m.slots.getChildCount() > 0 then m.slots.removeChildrenIndex(m.slots.getChildCount(), 0)
+end sub

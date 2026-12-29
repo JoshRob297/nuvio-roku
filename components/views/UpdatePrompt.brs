@@ -21,7 +21,6 @@ sub init()
 end sub
 
 sub onInfo()
-    m.global.setField("uiAct", "UpdatePrompt.onInfo")
     info = m.top.info
     if info = invalid then return
     v = info.version
@@ -44,15 +43,19 @@ sub onInfo()
 end sub
 
 sub onFocus()
-    m.global.setField("uiAct", "UpdatePrompt.onFocus")
     if m.top.hasFocus() then m.notes.setFocus(true)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    m.global.setField("uiAct", "UpdatePrompt.onKeyEvent")
     if not press then return true
     if key = "OK" or key = "back"
         m.top.event = { type: "close" }
     end if
     return true
 end function
+
+sub onUnmount()
+    if m.top <> invalid then m.top.unobserveField("focusedChild")
+    if m.qr <> invalid then m.qr.uri = ""
+    m.top.visible = false
+end sub
