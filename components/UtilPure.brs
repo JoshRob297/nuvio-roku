@@ -1,13 +1,13 @@
+' UtilPure.brs - nucleo puro de utilidades sin dependencias de I18n, Store, Http ni UI.
+' Seguro de incluir en cualquier componente o Task; no llama a la funcion de traduccion L ni a UtilApp.
 function IsStr(v as dynamic) as boolean
     if v = invalid then return false
     return GetInterface(v, "ifString") <> invalid
 end function
-
 function IsBool(v as dynamic) as boolean
     if v = invalid then return false
     return GetInterface(v, "ifBoolean") <> invalid
 end function
-
 function Re_Get(pattern as string, flags = "" as string) as object
     if m.reCache = invalid then m.reCache = {}
     key = flags + "|" + pattern
@@ -18,7 +18,6 @@ function Re_Get(pattern as string, flags = "" as string) as object
     if m.reCache.Count() < 64 then m.reCache[key] = re
     return re
 end function
-
 function ToInt(v as dynamic, fallback as integer) as integer
     if v = invalid then return fallback
     if GetInterface(v, "ifString") <> invalid then return v.ToInt()
@@ -28,12 +27,10 @@ function ToInt(v as dynamic, fallback as integer) as integer
     if GetInterface(v, "ifDouble") <> invalid then return Int(v)
     return fallback
 end function
-
 function Str_Of(v as dynamic) as string
     if IsStr(v) then return v
     return ""
 end function
-
 function Rating_Text(v as dynamic) as string
     s = Str_Any(v).Trim()
     if s = "" then return ""
@@ -43,7 +40,6 @@ function Rating_Text(v as dynamic) as string
     r = Int(x * 10 + 0.5)
     return Int(r / 10).ToStr() + "." + (r Mod 10).ToStr()
 end function
-
 function Img_Sized(url as string, size as string) as string
     marker = "image.tmdb.org/t/p/"
     at = Instr(1, url, marker)
@@ -56,7 +52,6 @@ function Img_Sized(url as string, size as string) as string
     if current <> "original" and Val(Mid(current, 2)) <= Val(Mid(size, 2)) then return url
     return Left(url, start - 1) + size + Mid(url, slash)
 end function
-
 function Str_Any(v as dynamic) as string
     if v = invalid then return ""
     if IsStr(v) then return v
@@ -69,7 +64,6 @@ function Str_Any(v as dynamic) as string
     end if
     return ""
 end function
-
 function Num_Whole(d as double) as string
     negative = d < 0
     if negative then d = -d
@@ -85,7 +79,6 @@ function Num_Whole(d as double) as string
     if negative then digits = "-" + digits
     return digits
 end function
-
 function Num_Exact(text as string) as string
     found = Re_Get("^\s*(-?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?\s*$", "").Match(text)
     if found.Count() < 2 then return ""
@@ -108,12 +101,10 @@ function Num_Exact(text as string) as string
     if found[1] = "-" and out <> "0" then out = "-" + out
     return out
 end function
-
 function Json_Parse(text as string) as dynamic
     if Instr(1, text, "ListId") > 0 then text = Json_FixIds(text)
     return ParseJson(text)
 end function
-
 function Json_FixIds(text as string) as string
     re = Re_Get("(" + chr(34) + "[A-Za-z]*ListId" + chr(34) + "\s*:\s*)(-?[0-9][0-9.eE+-]*)", "")
     out = ""
@@ -127,14 +118,12 @@ function Json_FixIds(text as string) as string
     end while
     return out + rest
 end function
-
 function Str_OneLine(v as dynamic) as string
     text = Str_Of(v).Trim()
     if text = "" then return ""
     re = Re_Get("\s*[\r\n]+\s*", "")
     return re.ReplaceAll(text, "  ·  ")
 end function
-
 function Str_FirstLine(v as dynamic) as string
     text = Str_Of(v).Trim()
     re = Re_Get("[\r\n]+", "")
@@ -142,28 +131,6 @@ function Str_FirstLine(v as dynamic) as string
     if parts.Count() = 0 then return ""
     return parts[0].Trim()
 end function
-
-function TypeLabel(kind as string) as string
-    k = LCase(kind)
-    if k = "movie" then return L("Película")
-    if k = "series" then return L("Serie")
-    if k = "anime" then return "Anime"
-    if k = "tv" then return L("TV en vivo")
-    if k = "channel" then return L("Canal")
-    if k = "" then return ""
-    return UCase(Left(kind, 1)) + Mid(kind, 2)
-end function
-
-function TypePlural(kind as string) as string
-    k = LCase(kind)
-    if k = "movie" then return L("Películas")
-    if k = "series" then return "Series"
-    if k = "anime" then return "Anime"
-    if k = "tv" then return L("TV en vivo")
-    if k = "channel" then return L("Canales")
-    return TypeLabel(kind)
-end function
-
 function Fmt_Time(seconds as integer) as string
     if seconds < 0 then seconds = 0
     h = Int(seconds / 3600)
@@ -178,7 +145,6 @@ function Fmt_Time(seconds as integer) as string
     end if
     return mins.ToStr() + ":" + ss
 end function
-
 function Stream_Format(url as string) as string
     u = LCase(url)
     q = Instr(1, u, "?")
@@ -192,7 +158,6 @@ function Stream_Format(url as string) as string
     if Instr(1, path, ".mp3") > 0 then return "mp3"
     return ""
 end function
-
 function Stream_Attempts(url as string, hint = "" as string) as object
     fmt = Stream_Format(url)
     if fmt = "" then fmt = hint
@@ -220,7 +185,6 @@ function Stream_Attempts(url as string, hint = "" as string) as object
     end if
     return list
 end function
-
 function Img_Fix(url as string) as string
     u = url.Trim()
     if LCase(Left(u, 19)) <> "https://github.com/" then return u
@@ -236,24 +200,20 @@ function Img_Fix(url as string) as string
     end for
     return "https://raw.githubusercontent.com/" + parts[0] + "/" + parts[1] + "/" + rest.Join("/")
 end function
-
 function App_Edition() as string
     info = CreateObject("roAppInfo")
     edition = LCase(Str_Of(info.GetValue("edition")).Trim())
     if edition = "" and Instr(1, UCase(Str_Of(info.GetTitle())), "IPTV") > 0 then edition = "iptv"
     return edition
 end function
-
 sub Task_Yield(i as integer, every as integer)
     if i > 0 and i mod every = 0 and App_Lite() then sleep(30)
 end sub
-
 function App_Lite() as boolean
     if m.appLite <> invalid then return m.appLite
     m.appLite = Str_Of(CreateObject("roAppInfo").GetValue("lite")).Trim() = "1"
     return m.appLite
 end function
-
 function Mem_FreeMb() as integer
     try
         mon = CreateObject("roAppMemoryMonitor")
@@ -266,11 +226,9 @@ function Mem_FreeMb() as integer
     end try
     return 300
 end function
-
 function App_Version() as string
     return CreateObject("roAppInfo").GetVersion() + " beta"
 end function
-
 function Device_Can4K() as boolean
     info = CreateObject("roDeviceInfo")
     mode = Str_Of(info.GetVideoMode())
@@ -279,13 +237,11 @@ function Device_Can4K() as boolean
     if type(r) = "roAssociativeArray" and r.result = false then return false
     return true
 end function
-
 function Device_CanDV() as boolean
     props = CreateObject("roDeviceInfo").GetDisplayProperties()
     if type(props) <> "roAssociativeArray" then return false
     return Bool_Of(props.DolbyVision, false)
 end function
-
 function Device_Audio() as object
     if m.audioCaps <> invalid then return m.audioCaps
     info = CreateObject("roDeviceInfo")
@@ -298,39 +254,11 @@ function Device_Audio() as object
     m.audioCaps = caps
     return caps
 end function
-
-function Device_AudioSummary() as string
-    caps = Device_Audio()
-    names = [["multi", "5.1"], ["ac3", "Dolby Digital"], ["eac3", "Dolby Digital Plus"], ["dts", "DTS"], ["truehd", "TrueHD"]]
-    yes = [L("Estéreo")]
-    no = []
-    for each n in names
-        if caps[n[0]] then yes.Push(n[1]) else no.Push(n[1])
-    end for
-    text = L("Sí: ") + yes.Join(", ")
-    if no.Count() > 0 then text = text + "  ·  " + L("No: ") + no.Join(", ")
-    return text
-end function
-
 function Device_CanHevc() as boolean
     r = CreateObject("roDeviceInfo").CanDecodeVideo({ Codec: "hevc" })
     if type(r) = "roAssociativeArray" and r.result = false then return false
     return true
 end function
-
-function Device_Summary() as string
-    info = CreateObject("roDeviceInfo")
-    res = info.GetUIResolution()
-    ui = ""
-    if type(res) = "roAssociativeArray" then ui = Str_Of(res.name)
-    hevc = L("No")
-    if Device_CanHevc() then hevc = L("Sí")
-    dv = L("No")
-    if Device_CanDV() then dv = L("Sí")
-    free = CreateObject("roRegistry").GetSpaceAvailable()
-    return L("Espacio libre: ") + free.ToStr() + " bytes  ·  Roku " + Str_Of(info.GetModelDisplayName()) + " (" + Str_Of(info.GetModel()) + ")  ·  " + Str_Of(info.GetVideoMode()) + "  ·  UI " + ui + "  ·  HEVC: " + hevc + "  ·  Dolby Vision: " + dv
-end function
-
 function Net_Ip() as string
     info = CreateObject("roDeviceInfo")
     ips = info.GetIPAddrs()
@@ -341,22 +269,18 @@ function Net_Ip() as string
     end if
     return ""
 end function
-
 function Net_ServerUrl() as string
     ip = Net_Ip()
     if ip = "" then return ""
     return "http://" + ip + ":8888"
 end function
-
 function Net_QrUri(text as string) as string
     return "https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=14&data=" + text.EncodeUriComponent()
 end function
-
 function Bool_Of(v as dynamic, fallback as boolean) as boolean
     if IsBool(v) then return v
     return fallback
 end function
-
 function Addon_ImdbId(meta as dynamic) as string
     if type(meta) <> "roAssociativeArray" then return ""
     candidates = [meta.imdb_id, meta.imdbId, meta.imdb, meta.id]
@@ -370,7 +294,6 @@ function Addon_ImdbId(meta as dynamic) as string
     end for
     return ""
 end function
-
 function Addon_UniqueIds(ids as object) as object
     out = []
     seen = {}
@@ -384,17 +307,14 @@ function Addon_UniqueIds(ids as object) as object
     end for
     return out
 end function
-
 function Img_Logo(imdb as string) as string
     if imdb = "" then return ""
     return "https://images.metahub.space/logo/medium/" + imdb + "/img"
 end function
-
 function Img_Background(imdb as string) as string
     if imdb = "" then return ""
     return "https://images.metahub.space/background/medium/" + imdb + "/img"
 end function
-
 function Lang_Catalog() as object
     return [
         { code: "af", name: "Afrikaans" }
@@ -481,7 +401,6 @@ function Lang_Catalog() as object
         { code: "zu", name: "Zulu" }
     ]
 end function
-
 function Lang_CatalogName(code as string) as string
     c = LCase(code)
     for each e in Lang_Catalog()
@@ -489,7 +408,6 @@ function Lang_CatalogName(code as string) as string
     end for
     return ""
 end function
-
 function Lang_AliasMap() as object
     if m.langAliasMap <> invalid then return m.langAliasMap
     m.langAliasMap = {
@@ -549,7 +467,6 @@ function Lang_AliasMap() as object
     }
     return m.langAliasMap
 end function
-
 function Lang_Norm(raw as string) as string
     s = LCase(raw.Trim())
     if s = "" then return "und"
@@ -593,7 +510,6 @@ function Lang_Norm(raw as string) as string
     m.langNormCache[s] = res
     return res
 end function
-
 function Lang_Variant(rawLang as string, labelHint = "" as string, extraHint = "" as string) as string
     base = Lang_Norm(rawLang)
     combined = LCase(labelHint + " " + extraHint)
@@ -644,7 +560,6 @@ function Lang_Variant(rawLang as string, labelHint = "" as string, extraHint = "
     end if
     return base
 end function
-
 function Lang_Base(code as string) as string
     c = LCase(code.Trim()).Replace("_", "-")
     if c = "" then return ""
@@ -652,54 +567,12 @@ function Lang_Base(code as string) as string
     if dash > 0 then return Left(c, dash - 1)
     return c
 end function
-
-function Lang_Name(code as string) as string
-    norm = Lang_Norm(code)
-    if norm = "" or norm = "und" then return L("Desconocido")
-    names = {
-        es: L("Español"), "es-419": L("Español (Latino)"), "es-es": L("Español (España)")
-        en: L("Inglés")
-        pt: L("Portugués"), "pt-br": L("Portugués (Brasil)"), "pt-pt": L("Portugués (Portugal)")
-        fr: L("Francés"), it: L("Italiano"), de: L("Alemán")
-        ja: L("Japonés"), ko: L("Coreano")
-        zh: L("Chino"), "zh-cn": L("Chino (Simplificado)"), "zh-tw": L("Chino (Tradicional)"), "zh-ca": L("Chino (Cantonés)")
-        ru: L("Ruso"), ar: L("Árabe"), hi: "Hindi", tr: L("Turco"), pl: L("Polaco")
-        nl: L("Neerlandés"), sv: L("Sueco"), no: L("Noruego"), da: L("Danés"), fi: L("Finlandés")
-        el: L("Griego"), cs: L("Checo"), hu: L("Húngaro"), ro: L("Rumano")
-        th: L("Tailandés"), vi: L("Vietnamita"), id: L("Indonesio"), ms: L("Malayo"), uk: L("Ucraniano")
-        bg: L("Búlgaro"), hr: L("Croata"), sr: L("Serbio"), "sr-me": L("Serbio (Montenegro)")
-        sk: L("Eslovaco"), sl: L("Esloveno"), he: L("Hebreo"), fa: L("Persa")
-        ca: L("Catalán"), eu: L("Euskera"), gl: L("Gallego")
-    }
-    if names.DoesExist(norm) then return names[norm]
-    known = Lang_CatalogName(norm)
-    if known = "" then known = Lang_CatalogName(Lang_Base(norm))
-    if known <> "" then return known
-    return UCase(code)
-end function
-
 function Lang_Rank(code as string) as integer
     c = Lang_Norm(code)
     if c = "es-419" or c = "es" or c = "es-es" then return 0
     if c = "en" then return 1
     return 2
 end function
-
-function Fmt_Clock(dt as object) as string
-    h = dt.GetHours()
-    mins = dt.GetMinutes()
-    if m.global <> invalid and m.global.hasField("clock24") and m.global.clock24 = true
-        return Right("0" + h.ToStr(), 2) + ":" + Right("0" + mins.ToStr(), 2)
-    end if
-    suffix = L("a. m.")
-    if h >= 12 then suffix = L("p. m.")
-    h = h mod 12
-    if h = 0 then h = 12
-    mm = mins.ToStr()
-    if mins < 10 then mm = "0" + mm
-    return h.ToStr() + ":" + mm + " " + suffix
-end function
-
 function Lang_Iso3(code as string) as string
     c = Lang_Base(Lang_Norm(code))
     if c = "" or c = "system" or c = "device" or c = "none" or c = "off" or c = "original" or c = "forced" or c = "und" then return c
@@ -707,12 +580,10 @@ function Lang_Iso3(code as string) as string
     if map.DoesExist(c) then return map[c]
     return c
 end function
-
 function Lang_Device() as string
     locale = CreateObject("roDeviceInfo").GetCurrentLocale()
     return LCase(Left(Str_Of(locale), 2))
 end function
-
 function Lang_UiCode() as string
     if m.global <> invalid and m.global.hasField("uiLang")
         ui = LCase(Str_Of(m.global.uiLang).Trim())
@@ -720,7 +591,6 @@ function Lang_UiCode() as string
     end if
     return Lang_Norm(Lang_Device())
 end function
-
 function Lang_Resolve(code as string, original as string) as string
     c = LCase(code.Trim())
     if c = "system" or c = "device" then return Lang_Norm(Lang_Device())
@@ -730,7 +600,6 @@ function Lang_Resolve(code as string, original as string) as string
     if res = "und" then return ""
     return res
 end function
-
 function Lang_MatchScore(trackLang as string, wanted as string) as integer
     a = Lang_Norm(trackLang)
     b = Lang_Norm(wanted)
@@ -743,11 +612,9 @@ function Lang_MatchScore(trackLang as string, wanted as string) as integer
     if a = ba then return 1
     return 0
 end function
-
 function Lang_Matches(trackLang as string, wanted as string) as boolean
     return Lang_MatchScore(trackLang, wanted) > 0
 end function
-
 function Sub_DetectFormat(rawFmt as string, url as string) as string
     f = UCase(rawFmt.Trim())
     if f = "SUBRIP" or f = "SRT" then return "SRT"
@@ -762,108 +629,22 @@ function Sub_DetectFormat(rawFmt as string, url as string) as string
     if Right(low, 4) = ".ssa" then return "SSA"
     return ""
 end function
-
 function Sub_DetectSdh(text as string) as boolean
     if text = "" then return false
     if m.subSdhRe = invalid then m.subSdhRe = CreateObject("roRegex", "(\b(sdh|sordos|closed\s*captions?)\b|[\[\(]\s*(cc|hi|sdh)\s*[\)\]]|hearing\s*imp)", "i")
     return m.subSdhRe.IsMatch(text)
 end function
-
 function Sub_DetectForced(text as string) as boolean
     if text = "" then return false
     if m.subForcedRe = invalid then m.subForcedRe = CreateObject("roRegex", "(\b(forced|forzado|forzados)\b|[\[\(]\s*forced\s*[\)\]])", "i")
     return m.subForcedRe.IsMatch(text)
 end function
-
 function Sub_UrlKey(url as string) as string
     u = url.Trim()
     h = Instr(1, u, "#")
     if h > 0 then u = Left(u, h - 1)
     return u
 end function
-
-function Sub_FormatLabel(item as object) as string
-    parts = [Lang_Name(Str_Of(item.langKey))]
-    prov = Str_Of(item.provider)
-    rel = Str_Of(item.release)
-    if rel <> ""
-        parts.Push(rel)
-    else if prov <> ""
-        parts.Push(prov)
-    end if
-    tags = []
-    if item.forced = true then tags.Push(L("Forzados"))
-    if item.sdh = true then tags.Push("SDH")
-    fmt = Str_Of(item.format)
-    if fmt <> "" then tags.Push(fmt)
-    if tags.Count() > 0 then parts.Push(tags.Join(" · "))
-    return parts.Join("  ·  ")
-end function
-
-function Sub_NormalizeTrack(raw as object, defaultProvider as string, sourceType = "addon" as string) as dynamic
-    if type(raw) <> "roAssociativeArray" then return invalid
-    url = Str_Of(raw.url).Trim()
-    if url = "" then url = Str_Of(raw.TrackName).Trim()
-    if url = "" then return invalid
-    rawLang = Str_Of(raw.lang)
-    if rawLang = "" then rawLang = Str_Of(raw.language)
-    if rawLang = "" then rawLang = Str_Of(raw.Language)
-    if rawLang = "" then rawLang = Str_Of(raw.SubLanguageID)
-    title = Str_Of(raw.title)
-    if title = "" then title = Str_Of(raw.name)
-    if title = "" then title = Str_Of(raw.release)
-    if title = "" then title = Str_Of(raw.SubFileName)
-    if title = "" then title = Str_Of(raw.DisplayTitle)
-    if title = "" then title = Str_Of(raw.Description)
-    prov = Str_Of(raw.provider)
-    if prov = "" then prov = defaultProvider
-    hintText = [title, Str_Of(raw.id), url].Join(" ")
-    langKey = Lang_Variant(rawLang, title, url)
-    langLabel = Lang_Name(langKey)
-    forced = Bool_Of(raw.forced, false) or Bool_Of(raw.IsForced, false) or Sub_DetectForced(hintText)
-    sdh = Bool_Of(raw.sdh, false) or Bool_Of(raw.hearingImpaired, false) or Bool_Of(raw.IsHearingImpaired, false) or Sub_DetectSdh(hintText)
-    fmt = Sub_DetectFormat(Str_Of(raw.format) + Str_Of(raw.SubFormat), url)
-    release = title.Trim()
-    if LCase(release) = LCase(langLabel) or LCase(release) = LCase(rawLang) then release = ""
-    if Len(release) > 48 then release = Left(release, 45).Trim() + "..."
-    sid = Str_Of(raw.id)
-    if sid = "" then sid = sourceType + "|" + prov + "|" + Sub_UrlKey(url)
-    item = {
-        id: sid
-        url: url
-        lang: rawLang
-        langKey: langKey
-        langLabel: langLabel
-        provider: prov
-        sourceType: sourceType
-        forced: forced
-        sdh: sdh
-        format: fmt
-        release: release
-    }
-    item.label = Sub_FormatLabel(item)
-    return item
-end function
-
-sub Sub_MergeInto(target as object, incoming as object)
-    if type(target) <> "roAssociativeArray" or type(incoming) <> "roAssociativeArray" then return
-    tk = Str_Of(target.langKey)
-    ik = Str_Of(incoming.langKey)
-    if ik <> "" and ik <> "und"
-        if tk = "" or tk = "und" or (tk = Lang_Base(tk) and ik <> Lang_Base(ik) and Lang_Base(ik) = tk)
-            target.langKey = ik
-            target.langLabel = incoming.langLabel
-            if Str_Of(incoming.lang) <> "" then target.lang = incoming.lang
-        end if
-    end if
-    target.forced = Bool_Of(target.forced, false) or Bool_Of(incoming.forced, false)
-    target.sdh = Bool_Of(target.sdh, false) or Bool_Of(incoming.sdh, false)
-    if Str_Of(target.format) = "" and Str_Of(incoming.format) <> "" then target.format = incoming.format
-    if Str_Of(target.release) = "" and Str_Of(incoming.release) <> "" then target.release = incoming.release
-    if Str_Of(target.provider) = "" and Str_Of(incoming.provider) <> "" then target.provider = incoming.provider
-    target.label = Sub_FormatLabel(target)
-end sub
-
 function Trailer_Content(t as object) as object
     content = CreateObject("roSGNode", "ContentNode")
     content.url = t.url
@@ -878,16 +659,6 @@ function Trailer_Content(t as object) as object
     end if
     return content
 end function
-
-function Fmt_Date(iso as string) as string
-    parts = iso.Split("-")
-    if parts.Count() < 3 then return iso
-    months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
-    mIndex = parts[1].ToInt() - 1
-    if mIndex < 0 or mIndex > 11 then return iso
-    return parts[2].ToInt().ToStr() + " " + L(months[mIndex]) + " " + parts[0]
-end function
-
 function Flag_Langs() as object
     return {
         MX: "Latino", AR: "Latino", CO: "Latino", CL: "Latino", PE: "Latino", VE: "Latino", EC: "Latino", UY: "Latino", BO: "Latino", PY: "Latino", GT: "Latino", CR: "Latino", PA: "Latino", DO: "Latino", PR: "Latino", CU: "Latino", HN: "Latino", SV: "Latino", NI: "Latino"
@@ -896,7 +667,6 @@ function Flag_Langs() as object
         JP: "Japonés", KR: "Coreano", CN: "Chino", TW: "Chino", HK: "Chino", RU: "Ruso", UA: "Ucraniano", IN: "Hindi", TH: "Tailandés", VN: "Vietnamita", ID: "Indonesio", SA: "Árabe", AE: "Árabe", EG: "Árabe", IL: "Hebreo", GR: "Griego", HU: "Magyar", CZ: "Čeština", RO: "Română"
     }
 end function
-
 function Str_IsForeign(cp as integer) as boolean
     if cp < 1424 then return false
     if cp >= 7680 and cp <= 8191 then return false
@@ -907,13 +677,11 @@ function Str_IsForeign(cp as integer) as boolean
     if cp >= 131072 and cp <= 196607 then return true
     return false
 end function
-
 function Str_Plain(text as string) as boolean
     ba = CreateObject("roByteArray")
     ba.FromAsciiString(text)
     return ba.Count() = Len(text)
 end function
-
 function Str_HasForeign(text as string) as boolean
     if Str_Plain(text) then return false
     n = Len(text)
@@ -927,7 +695,6 @@ function Str_HasForeign(text as string) as boolean
     end for
     return false
 end function
-
 function Str_Glyphs(text as string) as string
     if Str_Plain(text) then return text
     keep = { "8211": true, "8212": true, "8216": true, "8217": true, "8220": true, "8221": true, "8226": true, "8230": true }
@@ -977,7 +744,6 @@ function Str_Glyphs(text as string) as string
     edge = Re_Get("^[\s:|/,\-]+|[\s:|/,\-(]+$", "")
     return edge.ReplaceAll(out, "")
 end function
-
 function Str_CleanDeep(v as dynamic) as dynamic
     if IsStr(v)
         if Left(v, 4) = "http" or Left(v, 4) = "pkg:" then return v
@@ -996,7 +762,6 @@ function Str_CleanDeep(v as dynamic) as dynamic
     end if
     return v
 end function
-
 function Dbg_IsTask() as boolean
     if m.dbgIsTask <> invalid then return m.dbgIsTask
     m.dbgIsTask = false
@@ -1009,7 +774,6 @@ function Dbg_IsTask() as boolean
     end if
     return m.dbgIsTask
 end function
-
 sub Dbg_LogFile(msg as string)
     path = "cachefs:/nuvio_debug.log"
     if m.dbgWrites = invalid then m.dbgWrites = 0
@@ -1022,7 +786,6 @@ sub Dbg_LogFile(msg as string)
     ba.FromAsciiString(msg + Chr(10))
     if not ba.AppendFile(path) then ba.WriteFile(path)
 end sub
-
 sub Dbg_Log(text as string)
     try
         d = CreateObject("roDateTime")
@@ -1040,53 +803,39 @@ sub Dbg_Log(text as string)
         print "DBG LOG FAIL "; e.message
     end try
 end sub
-
 sub Perf_Log(name as string, t as object)
     ms = t.TotalMilliseconds()
     if ms >= 500 then Dbg_Log("slow " + name + " " + ms.ToStr() + "ms")
 end sub
-
 function Screen_Rect(mode as string, trim as boolean) as object
     r = { x: 0, y: 0, w: 1920, h: 1080 }
     if trim then r.h = r.h - 1
     return r
 end function
-
 function Screen_IsTv() as boolean
     return CreateObject("roDeviceInfo").GetModelType() = "TV"
 end function
-
-function Screen_Hint(again as boolean) as string
-    if not Screen_IsTv() then return L("Roku no deja que las apps acerquen o estiren el video. Usa el botón de formato o tamaño de imagen del control de tu tele.")
-    if again then return L("Presiona * otra vez para abrir el menú de imagen de tu Roku TV. Ahí puedes cambiar el tamaño de la imagen, si tu tele lo permite.")
-    return L("Roku no deja que las apps acerquen o estiren el video. Cierra este menú y presiona *: en el menú de imagen de tu Roku TV puedes cambiar el tamaño de la imagen, si tu tele lo permite.")
-end function
-
 sub Screen_Apply(video as object, mode as string, trim as boolean)
     r = Screen_Rect(mode, trim)
     video.translation = [r.x, r.y]
     video.width = r.w
     video.height = r.h
 end sub
-
 function Screen_Mode(key as string) as string
     sec = CreateObject("roRegistrySection", "nuviotv_screen")
     if sec.Exists(key) then return sec.Read(key)
     return "original"
 end function
-
 sub Screen_Save(key as string, mode as string)
     sec = CreateObject("roRegistrySection", "nuviotv_screen")
     sec.Write(key, mode)
     sec.Flush()
 end sub
-
 function Perf_Mode() as string
     v = CreateObject("roRegistrySection", "nuviotv_perf").Read("mode")
     if v <> "light" and v <> "normal" then v = "auto"
     return v
 end function
-
 function Perf_Light() as boolean
     if m.perfLight <> invalid then return m.perfLight
     if App_Lite()
@@ -1102,7 +851,6 @@ function Perf_Light() as boolean
     m.perfLight = light
     return light
 end function
-
 sub Perf_SetMode(mode as string)
     sec = CreateObject("roRegistrySection", "nuviotv_perf")
     sec.Write("mode", mode)
@@ -1110,7 +858,6 @@ sub Perf_SetMode(mode as string)
     sec.Flush()
     m.perfLight = invalid
 end sub
-
 sub Perf_Learn()
     sec = CreateObject("roRegistrySection", "nuviotv_perf")
     if sec.Read("auto") = "1" then return
@@ -1118,14 +865,12 @@ sub Perf_Learn()
     sec.Flush()
     m.perfLight = invalid
 end sub
-
 function Perf_Slots(n as integer) as integer
     if not Perf_Light() then return n
     k = Int(n / 2)
     if k < 2 then k = 2
     return k
 end function
-
 function Dbg_Mem() as string
     try
         mon = CreateObject("roAppMemoryMonitor")

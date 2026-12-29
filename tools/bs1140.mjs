@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Cuenta diagnosticos BS1140 reales y falla si el numero sube del baseline.
-// Objetivo: que la deuda inicial (98) solo pueda bajar.
+// Cuenta diagnosticos BS1140 reales y exige que el proyecto quede en 0.
+// El gate falla ante cualquier BS1140 o cualquier otro error de bsc.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const BASELINE = 98;
+const BASELINE = 0;
 const BSC = path.join(ROOT, "node_modules", "brighterscript", "dist", "cli.js");
 
 const result = spawnSync(
@@ -37,15 +37,12 @@ if (others.length > 0) {
   for (const [code, count] of others) console.error(`  ${code}: ${count}`);
   process.exit(1);
 }
-if (bs1140 > BASELINE) {
-  console.error(`Regresion: BS1140 subio de ${BASELINE} a ${bs1140}. El numero solo debe bajar.`);
+if (bs1140 !== BASELINE) {
+  console.error(`Regresion: BS1140 debe ser ${BASELINE} y es ${bs1140}.`);
   process.exit(1);
 }
-if (bs1140 < BASELINE) {
-  console.log(`Mejora: BS1140 bajo de ${BASELINE} a ${bs1140}. Actualiza BASELINE en tools/bs1140.mjs a ${bs1140}.`);
-}
-if (result.status !== 0 && bs1140 === 0 && others.length === 0) {
-  console.error("bsc fallo sin diagnosticos parseables:\n" + output.slice(-2000));
+if (result.status !== 0) {
+  console.error("bsc fallo con diagnosticos no parseables:\n" + output.slice(-2000));
   process.exit(1);
 }
-console.log("Gate BS1140 OK");
+console.log("Gate BS1140 OK (0 errores)");

@@ -18,7 +18,7 @@ sub init()
     m.libraryEmpty = m.top.findNode("libraryEmpty")
     m.nav = m.top.findNode("nav")
     m.details = m.top.findNode("details")
-    m.list = m.top.findNode("list")
+    m.list = m.top.findNode("listScreen")
     m.settings = m.top.findNode("settings")
     m.loginTimer = m.top.findNode("loginTimer")
     m.settingsOpen = false

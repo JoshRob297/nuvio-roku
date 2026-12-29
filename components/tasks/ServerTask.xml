@@ -11,7 +11,8 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
+    <script type="text/brightscript" uri="pkg:/components/UtilApp.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Http.brs" />
     <script type="text/brightscript" uri="pkg:/components/Addon.brs" />
@@ -24,4 +25,6 @@
     <script type="text/brightscript" uri="pkg:/components/Vod.brs" />
     <script type="text/brightscript" uri="pkg:/components/VodBuild.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/ServerTask.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Mdb.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Content.brs" />
 </component>

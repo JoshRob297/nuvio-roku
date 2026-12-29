@@ -43,7 +43,7 @@ sub init()
     m.buttonsGroup = m.top.findNode("buttons")
     m.hint = m.top.findNode("hint")
     m.partyLabel = m.top.findNode("partyLabel")
-    m.panel = m.top.findNode("panel")
+    m.panel = m.top.findNode("actionPanel")
     m.title.font.size = 54
     m.pauseTitle.font.size = 64
     L_Texts(["buffering", "pauseLabel", "pauseHint"])

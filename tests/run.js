@@ -79,11 +79,7 @@ function checkLocales() {
 }
 
 // ---------- 2. Colisiones de ids en componentes XML ----------
-const KNOWN_XML_COLLISIONS = new Set([
-  "components/MainScene.xml|ListScreen|list",
-  "components/MainSceneBase.xml|ListScreen|list",
-  "components/views/PlayerScreen.xml|ActionSheet|panel",
-]);
+const KNOWN_XML_COLLISIONS = new Set();
 
 function walkXml(dir, rel = "components") {
   const out = [];
@@ -142,9 +138,68 @@ function checkXmlIds() {
   if (problems.length) {
     fail("ids XML", problems.join("\n"));
   } else {
-    const note = known.length ? ` (deuda conocida preexistente: ${known.length} en ${[...new Set(known)].join(", ")})` : "";
-    pass(`ids XML  ${files.length} componentes, ${uses.length} usos, 0 colisiones nuevas${note}`);
+    const note = known.length
+      ? ` (deuda conocida preexistente: ${known.length} en ${[...new Set(known)].join(", ")})`
+      : " (0 colisiones)";
+    pass(`ids XML  ${files.length} componentes, ${uses.length} usos${note}`);
   }
+}
+
+// ---------- 2b. Grafo de scripts y frontera UtilPure/UtilApp ----------
+function checkScriptGraph() {
+  const problems = [];
+  const purePath = path.join(root, "components", "UtilPure.brs");
+  const appPath = path.join(root, "components", "UtilApp.brs");
+  if (fs.existsSync(path.join(root, "components", "Util.brs"))) {
+    problems.push("components/Util.brs sigue existiendo; dividido en UtilPure.brs + UtilApp.brs");
+  }
+  if (!fs.existsSync(purePath) || !fs.existsSync(appPath)) {
+    problems.push("faltan components/UtilPure.brs o components/UtilApp.brs");
+  } else {
+    const stripComments = (s) => s.replace(/^\s*'.*$/gm, "");
+    const pureSrc = stripComments(fs.readFileSync(purePath, "utf8"));
+    const appSrc = fs.readFileSync(appPath, "utf8");
+    const appFns = [...appSrc.matchAll(/^(?:function|sub)\s+([A-Za-z0-9_]+)\s*\(/gm)].map((m) => m[1]);
+    if (/(?<![A-Za-z0-9_])L\s*\(/.test(pureSrc)) {
+      problems.push("UtilPure.brs llama a la funcion de traduccion L; debe permanecer en UtilApp.brs");
+    }
+    for (const fn of appFns) {
+      if (new RegExp(`(?<![A-Za-z0-9_])${fn}\\s*\\(`).test(pureSrc)) {
+        problems.push(`UtilPure.brs llama a funcion de UtilApp: ${fn}`);
+      }
+    }
+  }
+  let xmlCount = 0;
+  for (const xml of walkXml(path.join(root, "components"))) {
+    xmlCount++;
+    const text = fs.readFileSync(xml.full, "utf8");
+    const uris = [...text.matchAll(/<script\b[^>]*\buri="pkg:\/components\/([^"]+\.brs)"/g)].map((m) => m[1]);
+    const seen = new Set();
+    for (const uri of uris) {
+      if (seen.has(uri)) problems.push(`${xml.relPath}: script duplicado ${uri}`);
+      seen.add(uri);
+      if (uri === "Util.brs") problems.push(`${xml.relPath}: referencia a Util.brs eliminado`);
+      if (!fs.existsSync(path.join(root, "components", uri))) {
+        problems.push(`${xml.relPath}: script inexistente components/${uri}`);
+      }
+    }
+    if (seen.has("UtilApp.brs") && !seen.has("UtilPure.brs")) {
+      problems.push(`${xml.relPath}: incluye UtilApp.brs sin UtilPure.brs`);
+    }
+    if (seen.has("UtilApp.brs") && !seen.has("I18n.brs")) {
+      problems.push(`${xml.relPath}: incluye UtilApp.brs sin I18n.brs`);
+    }
+  }
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, "bsconfig.json"), "utf8"));
+    if (Array.isArray(cfg.ignoreErrorCodes) && cfg.ignoreErrorCodes.includes(1140)) {
+      problems.push("bsconfig.json no debe ignorar BS1140");
+    }
+  } catch (err) {
+    problems.push(`bsconfig.json invalido: ${err.message}`);
+  }
+  if (problems.length) fail("grafo scripts", problems.join("\n"));
+  else pass(`grafo scripts  ${xmlCount} XML, UtilPure sin dependencias, UtilApp con I18n+UtilPure, sin BS1140 ignorado`);
 }
 
 // ---------- 3. Empaquetado: manifest presente y tamano < 4 MiB ----------
@@ -177,7 +232,8 @@ function checkPackage() {
 
 // ---------- 4. Suites unitarias .brs via brs-node --no-sg ----------
 const p = (rel) => path.join(root, rel);
-const core = [p("components/Config.brs"), p("components/I18n.brs"), p("components/Util.brs")];
+const corePure = [p("components/UtilPure.brs")];
+const core = [p("components/Config.brs"), p("components/I18n.brs"), ...corePure, p("components/UtilApp.brs")];
 const assertLib = p("tests/support/assert.brs");
 const mocks = p("tests/support/mocks.brs");
 
@@ -188,6 +244,7 @@ const suites = [
   { name: "test_debrid.brs", files: [...core, p("components/Debrid.brs"), p("components/Cloud.brs"), assertLib, mocks] },
   { name: "test_store.brs", files: [...core, p("components/Store.brs"), assertLib] },
   { name: "test_i18n.brs", files: [...core, assertLib] },
+  { name: "test_util_pure.brs", files: [...corePure, assertLib] },
 ];
 
 function runSuite(suite) {
@@ -216,6 +273,7 @@ function runSuite(suite) {
   console.log("== Validaciones estaticas ==");
   checkLocales();
   checkXmlIds();
+  checkScriptGraph();
   checkPackage();
 
   console.log("\n== Suites unitarias (brs-node --no-sg) ==");

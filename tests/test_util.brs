@@ -1,4 +1,4 @@
-' Suite unitaria de components/Util.brs (funciones puras).
+' Suite unitaria de components/UtilPure.brs + UtilApp.brs (funciones puras y de aplicacion).
 sub main()
     m.global = { i18n: {} }
 

@@ -17,6 +17,5 @@
     ".github/**/*"
   ],
   "createPackage": false,
-  "copyToStaging": false,
-  "ignoreErrorCodes": [1140]
+  "copyToStaging": false
 }

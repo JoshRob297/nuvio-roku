@@ -8,7 +8,8 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
-    <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
+    <script type="text/brightscript" uri="pkg:/components/UtilApp.brs" />
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Content.brs" />
@@ -35,6 +36,7 @@
     <script type="text/brightscript" uri="pkg:/components/IptvPrefs.brs" />
     <script type="text/brightscript" uri="pkg:/components/LiveUi.brs" />
     <script type="text/brightscript" uri="pkg:/components/VodUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Http.brs" />
     <children>
         <Rectangle width="1920" height="1080" color="0x0C0C0FFF" />
         <Hero id="hero" />
@@ -161,7 +163,7 @@
         <SettingsScreen id="settings" visible="false" />
         <NavRail id="nav" />
         <DetailsScreen id="details" visible="false" />
-        <ListScreen id="list" visible="false" />
+        <ListScreen id="listScreen" visible="false" />
         <StreamsScreen id="streamsScreen" visible="false" />
         <ProfilePicker id="profiles" visible="false" />
         <ProfilePin id="pinPad" visible="false" />
