@@ -85,5 +85,27 @@ sub main()
     check("subdelay key ausente", St_SubDelayEntryKey({ d: 100 }), "")
     check("subdelay key invalido", St_SubDelayEntryKey(invalid), "")
 
+    ' ---- AutoSync: badge de estado en panel ----
+    m.syncStatus = "applied"
+    m.syncOffsetMs = -1500
+    m.syncScale = 1.0
+    check("autosync badge offset", Ex_AutoSyncText(), "AutoSync -1500 ms")
+    m.syncStatus = "applied"
+    m.syncOffsetMs = 250
+    m.syncScale = 1.0427
+    contains("autosync badge escala", Ex_AutoSyncText(), "AutoSync +250 ms")
+    contains("autosync badge x", Ex_AutoSyncText(), "x1.0427")
+    m.syncStatus = "applied"
+    m.syncOffsetMs = 0
+    m.syncScale = 1.0
+    check("autosync badge cero", Ex_AutoSyncText(), "AutoSync +0 ms")
+    m.syncStatus = "unavailable"
+    contains("autosync badge no disponible", Ex_AutoSyncText(), "AutoSync")
+    m.syncStatus = ""
+    check("autosync badge vacio", Ex_AutoSyncText(), "")
+
+    ' ---- Defaults Store: AutoSync encendido por defecto ----
+    check("default autoSyncSubs", St_PlayerDefaults().autoSyncSubs, true)
+
     finish()
 end sub

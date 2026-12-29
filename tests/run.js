@@ -516,6 +516,8 @@ const suites = [
   { name: "test_continue_cache.brs", files: [...corePure, p("components/Content.brs"), assertLib] },
   { name: "test_i18n_service.brs", files: [...core, p("components/Store.brs"), assertLib] },
   { name: "test_subtitle_sync.brs", files: [...core, p("components/Store.brs"), p("components/views/PlayerExtras.brs"), assertLib] },
+  { name: "test_subtitle_container.brs", files: [...corePure, p("components/core/SubtitleContainer.brs"), assertLib] },
+  { name: "test_subtitle_autosync.brs", files: [...corePure, p("components/core/SubtitleAutoSync.brs"), assertLib] },
 ];
 
 function runSuite(suite) {

@@ -105,6 +105,13 @@ sub Ex_Reset()
     m.parentalShown = false
     m.cues = []
     m.cueIndex = 0
+    Ex_StopAutoSync()
+    m.syncStatus = ""
+    m.syncOffsetMs = 0
+    m.syncScale = 1.0
+    m.syncForUrl = ""
+    m.autoSyncOn = false
+    m.subSyncBaseNote = ""
     m.subUrl = ""
     m.subTask = invalid
     m.subDelayMs = 0
@@ -154,6 +161,7 @@ sub Ex_OnInfo()
         end for
     end if
     m.subStyleLocal = localStyle
+    m.autoSyncOn = Bool_Of(Ex_Info("autoSyncSubs", true), true)
     m.statsBox.visible = Bool_Of(Ex_Info("stats", false), false)
     m.exTimer.control = "start"
     Ex_StyleSubs()
@@ -964,6 +972,7 @@ sub Ex_SubSyncOpen()
         ]
         m.subSyncIdx = 0
     end if
+    m.subSyncBaseNote = m.subSyncNote.text
     x = 0
     for each d in defs
         g = m.subSyncBtns.createChild("Group")
@@ -997,6 +1006,21 @@ sub Ex_SubSyncClose()
     if m.subSyncTimer <> invalid then m.subSyncTimer.control = "stop"
 end sub
 
+function Ex_AutoSyncText() as string
+    st = Str_Of(m.syncStatus)
+    if st = "applied"
+        off = ToInt(m.syncOffsetMs, 0)
+        signStr = "+"
+        if off < 0 then signStr = "-"
+        txt = "AutoSync " + signStr + Abs(off).ToStr() + " ms"
+        sc = m.syncScale
+        if sc <> invalid and Abs(sc - 1.0) > 0.0015 then txt = txt + "  ·  x" + sc.ToStr()
+        return txt
+    end if
+    if st = "unavailable" then return L("AutoSync no disponible")
+    return ""
+end function
+
 sub Ex_SubSyncPaint()
     if m.subSyncBox = invalid then return
     if Ex_SubActive() <> ""
@@ -1004,6 +1028,13 @@ sub Ex_SubSyncPaint()
     else
         m.subSyncValue.text = L("No disponible")
     end if
+    badge = Ex_AutoSyncText()
+    base = Str_Of(m.subSyncBaseNote)
+    if badge <> ""
+        if base <> "" then base = base + "  ·  "
+        base = base + badge
+    end if
+    m.subSyncNote.text = base
     m.subSyncValue.color = m.top.accent
     for i = 0 to m.subSyncDefs.Count() - 1
         b = m.subSyncDefs[i]
@@ -1083,6 +1114,93 @@ sub Ex_StartSyncLine()
     openSyncLinePicker(m.syncCapturedMs)
 end sub
 
+sub Ex_StopAutoSync()
+    if m.syncTask <> invalid
+        try
+            m.syncTask.unobserveField("result")
+        catch e
+        end try
+        try
+            m.syncTask.cancel = true
+            m.syncTask.control = "STOP"
+        catch e
+        end try
+        m.syncTask = invalid
+    end if
+    m.syncForUrl = ""
+end sub
+
+sub Ex_StartAutoSync(track as string, cues as object)
+    Ex_StopAutoSync()
+    m.syncOffsetMs = 0
+    m.syncScale = 1.0
+    if not Bool_Of(m.autoSyncOn, true)
+        m.syncStatus = "off"
+        return
+    end if
+    if type(cues) <> "roArray" or cues.Count() < 4 then
+        m.syncStatus = "unavailable"
+        return
+    end if
+    streamUrl = Str_Of(Ex_Info("streamUrl", "")).Trim()
+    subUrl = Str_Of(track).Trim()
+    if Left(LCase(streamUrl), 4) <> "http" or Left(LCase(subUrl), 4) <> "http" then
+        m.syncStatus = "unavailable"
+        Dbg_Log("sub autosync reject reason=invalid_input no_url")
+        return
+    end if
+    headers = Ex_Info("streamHeaders", [])
+    if type(headers) <> "roArray" then headers = []
+    task = CreateObject("roSGNode", "AutoSyncTask")
+    task.streamUrl = streamUrl
+    task.streamHeaders = headers
+    task.subUrl = subUrl
+    task.subCues = cues
+    task.toleranceMs = 300
+    task.observeField("result", "Ex_OnAutoSync")
+    m.syncTask = task
+    m.syncForUrl = subUrl
+    m.syncStatus = "running"
+    task.control = "RUN"
+    Dbg_Log("sub autosync launch cues=" + cues.Count().ToStr())
+end sub
+
+sub Ex_OnAutoSync(event as object)
+    task = event.getRoSGNode()
+    if m.syncTask = invalid or not task.isSameNode(m.syncTask) then return
+    m.syncTask = invalid
+    if m.subUrl = "" or m.subUrl <> Str_Of(task.subUrl) or m.subUrl <> Str_Of(m.syncForUrl) then
+        m.syncForUrl = ""
+        return
+    end if
+    m.syncForUrl = ""
+    r = task.result
+    if type(r) <> "roAssociativeArray"
+        m.syncStatus = "unavailable"
+        if Bool_Of(m.subBarOn, false) then Ex_SubSyncPaint()
+        return
+    end if
+    if Bool_Of(r.ok, false) and Bool_Of(r.applied, false)
+        newCues = r.cues
+        if type(newCues) = "roArray" and newCues.Count() > 0
+            m.cues = newCues
+            m.cueIndex = 0
+            m.subDirty = true
+            m.syncStatus = "applied"
+            m.syncOffsetMs = ToInt(r.offsetMs, 0)
+            m.syncScale = r.scale
+            if Bool_Of(m.started, false) and m.video <> invalid then Ex_Subs(settledPosition())
+        else
+            m.syncStatus = "unavailable"
+        end if
+    else
+        m.syncStatus = "unavailable"
+        m.syncOffsetMs = 0
+        m.syncScale = 1.0
+    end if
+    if Bool_Of(m.subBarOn, false) then Ex_SubSyncPaint()
+end sub
+
 function Ex_UseCustom(track as string) as boolean
     if not Bool_Of(Ex_Info("customSubs", true), true) then return false
     low = LCase(track.Trim())
@@ -1105,6 +1223,10 @@ sub Ex_SubSelect(track as string)
         Ex_CaptionMode("Off")
         m.nativeTrack = ""
         if m.subUrl = track and (m.cues.Count() > 0 or m.subTask <> invalid) then return
+        Ex_StopAutoSync()
+        m.syncStatus = ""
+        m.syncOffsetMs = 0
+        m.syncScale = 1.0
         m.subPendingSource = Ex_SubSource(track)
         m.subUrl = track
         m.cues = []
@@ -1168,10 +1290,15 @@ sub Ex_CaptionRestore()
 end sub
 
 sub Ex_SubOff()
+    Ex_StopAutoSync()
     m.nativeTrack = ""
     m.subUrl = ""
     m.cues = []
     m.subTask = invalid
+    m.syncStatus = ""
+    m.syncOffsetMs = 0
+    m.syncScale = 1.0
+    m.syncForUrl = ""
     m.subDirty = true
     Ex_SubFineTick(false)
     if m.subLayer <> invalid then m.subLayer.visible = false
@@ -1216,6 +1343,7 @@ sub Ex_OnSubsLoaded(event as object)
     m.subDirty = true
     Dbg_Log("sub loaded source=" + Str_Of(m.subPendingSource) + " cues=" + cues.Count().ToStr() + " ms=" + loadMs.ToStr() + " started=" + startedTxt + " posMs=" + posMs.ToStr() + " delayMs=" + ToInt(m.subDelayMs, 0).ToStr())
     if m.video <> invalid then Ex_Subs(settledPosition())
+    Ex_StartAutoSync(m.subUrl, cues)
 end sub
 
 function Ex_SubActive() as string
