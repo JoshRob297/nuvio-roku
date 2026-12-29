@@ -1983,6 +1983,12 @@ sub saveProgress_Periodic()
     Perf_Log("saveProgress", pt)
 end sub
 
+sub Progress_CancelPending()
+    if m.progressSeq = invalid then m.progressSeq = 0
+    m.progressSeq = m.progressSeq + 1
+    if m.progressSaver <> invalid then m.progressSaver.cancelSeq = m.progressSeq
+end sub
+
 sub Progress_Queue(req as object)
     if m.progressSaver = invalid
         saver = CreateObject("roSGNode", "ProgressSaveTask")
@@ -1996,6 +2002,7 @@ sub Progress_Queue(req as object)
     if m.progressSeq = invalid then m.progressSeq = 0
     m.progressSeq = m.progressSeq + 1
     req.id = m.progressSeq
+    req.profileId = St_ActiveProfile().id
     m.progressSaver.request = req
 end sub
 
@@ -2009,6 +2016,7 @@ sub Progress_QueueFallback(req as object)
 end sub
 
 sub saveProgress_Run()
+    Progress_CancelPending()
     current = Int(Play_Pos())
     total = Int(Play_Dur())
     m.lastSaved = current

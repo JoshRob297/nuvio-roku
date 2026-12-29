@@ -139,7 +139,12 @@ sub Pc_Trim(fs as object, dir as string, idx as object, current as object, nowSe
     if type(listing) <> "roArray" and type(listing) <> "roList" then listing = []
     present = {}
     for each name in listing
-        if Right(LCase(name), 4) = ".img" then present[name] = dir + name
+        low = LCase(name)
+        if Right(low, 4) = ".img"
+            present[name] = dir + name
+        else if Right(low, 5) = ".part"
+            fs.Delete(dir + name)
+        end if
     end for
     keys = []
     for each k in idx

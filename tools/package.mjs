@@ -11,7 +11,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 const OUT_DEFAULT = path.join(ROOT, "dist", "nuvio-roku.zip");
 
 // Raices que forman el canal. Se excluye todo lo que no se despliega en Roku.
-const INCLUDE_ROOTS = ["manifest", "source", "components", "locale", "images", "assets"];
+const INCLUDE_ROOTS = ["manifest", "source", "components", "locale", "images", "assets", "web"];
 const MANIFEST_KEYS = ["title", "major_version", "minor_version", "build_version"];
 
 function parseArgs(argv) {

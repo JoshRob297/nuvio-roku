@@ -161,6 +161,11 @@ function checkPackage() {
     if (stat.size >= 4 * 1024 * 1024) throw new Error(`zip de ${stat.size} bytes >= 4 MiB`);
     const buf = fs.readFileSync(out);
     if (buf.readUInt32LE(0) !== 0x04034b50) throw new Error("cabecera zip invalida");
+    for (const reqFile of ["manifest", "web/index.html", "web/index-en.html"]) {
+      if (!buf.includes(Buffer.from(reqFile, "utf8"))) {
+        throw new Error(`falta ${reqFile} en el zip`);
+      }
+    }
     pass(`empaquetado  ${stat.size} bytes (${(stat.size / 1048576).toFixed(2)} MiB) < 4 MiB`);
     if (process.env.NUVIO_TEST_VERBOSE) process.stdout.write(stdout);
   } catch (err) {

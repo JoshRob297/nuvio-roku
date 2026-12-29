@@ -666,6 +666,7 @@ sub onPosterCache(event as object)
     m.lastAct = "onPosterCache"
     task = event.getRoSGNode()
     if m.posterTask = invalid or not task.isSameNode(m.posterTask) then return
+    task.unobserveField("result")
     m.posterTask = invalid
     found = task.result
     if type(found) <> "roAssociativeArray" then return
@@ -2223,7 +2224,7 @@ sub onGifFrame(event as object)
             return
         end if
         if i < m.gifEnd then m.gifEnd = i
-        if m.gifLoadNext < m.gifEnd then m.gifLoadNext = m.gifEnd
+        if m.gifLoadNext > m.gifEnd then m.gifLoadNext = m.gifEnd
     else
         return
     end if

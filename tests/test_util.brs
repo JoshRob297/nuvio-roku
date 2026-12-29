@@ -287,5 +287,32 @@ sub main()
     check("screen rect normal", Screen_Rect("fit", false), { x: 0, y: 0, w: 1920, h: 1080 })
     check("screen rect trim", Screen_Rect("fit", true), { x: 0, y: 0, w: 1920, h: 1079 })
 
+    ' ---- Re_Get cache / Dbg_Log UI ring buffer / roByteArray.Slice ----
+    m.reCache = invalid
+    r1 = Re_Get("^tt\d+$", "")
+    r2 = Re_Get("^tt\d+$", "")
+    r3 = Re_Get("^tt\d+$", "i")
+    check("re cache match", r1.IsMatch("tt123"), true)
+    check("re cache reuse count", m.reCache.Count(), 2)
+    check("re cache case flag", r3.IsMatch("TT123"), true)
+    for ri = 1 to 70
+        Re_Get("pat_" + ri.ToStr(), "")
+    end for
+    check("re cache capped at 64", m.reCache.Count(), 64)
+
+    m.dbgBuf = invalid
+    m.dbgIsTask = false
+    for di = 1 to 130
+        Dbg_Log("msg_" + di.ToStr())
+    end for
+    check("dbg ui ring buffer cap", m.dbgBuf.Count(), 120)
+    check("dbg ui ring buffer keeps newest", Right(m.dbgBuf[119], 7), "msg_130")
+
+    baSrc = CreateObject("roByteArray")
+    baSrc.FromAsciiString("GET / HTTP/1.1" + Chr(13) + Chr(10) + "EXTRA")
+    baDst = CreateObject("roByteArray")
+    baDst.Append(baSrc.Slice(0, 14))
+    check("bytearray slice append", baDst.ToAsciiString(), "GET / HTTP/1.1")
+
     finish()
 end sub

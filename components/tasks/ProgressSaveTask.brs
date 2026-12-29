@@ -5,22 +5,40 @@ end sub
 sub saveLoop()
     port = CreateObject("roMessagePort")
     m.top.observeField("request", port)
-    while true
-        msg = wait(0, port)
-        if type(msg) = "roSGNodeEvent" and msg.getField() = "request"
+    m.top.observeField("stop", port)
+    lastId = 0
+    pending = (type(m.top.request) = "roAssociativeArray")
+    while not m.top.stop
+        if not pending
+            msg = wait(0, port)
+            if m.top.stop then exit while
+            if type(msg) = "roSGNodeEvent" and msg.getField() = "request"
+                pending = true
+            end if
+        end if
+        if pending
+            pending = false
             drain = true
-            while drain
+            while drain and not m.top.stop
                 extra = wait(120, port)
+                if m.top.stop then exit while
                 if type(extra) = "roSGNodeEvent" and extra.getField() = "request"
                     drain = true
                 else
                     drain = false
                 end if
             end while
+            if m.top.stop then exit while
             req = m.top.request
             if type(req) = "roAssociativeArray"
-                ProgressSave_Run(req)
-                m.top.ack = { id: ToInt(req.id, 0), ok: true }
+                reqId = ToInt(req.id, 0)
+                if reqId > lastId and reqId > ToInt(m.top.cancelSeq, 0)
+                    lastId = reqId
+                    ProgressSave_Run(req)
+                    m.top.ack = { id: reqId, ok: true }
+                else if reqId > lastId
+                    lastId = reqId
+                end if
             end if
         end if
     end while
@@ -32,6 +50,8 @@ sub ProgressSave_Run(req as object)
         m.stMemo = invalid
         m.stFsTried = false
         m.stFs = invalid
+        wantPid = Str_Of(req.profileId)
+        if wantPid <> "" and wantPid <> St_ActiveProfile().id then return
         op = Str_Of(req.op)
         if op = "save"
             if type(req.entry) = "roAssociativeArray" then St_SaveProgress(req.entry)
