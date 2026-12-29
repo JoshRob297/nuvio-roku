@@ -53,6 +53,20 @@ function Txt(v as dynamic) as string
     return ""
 end function
 
+sub Purge()
+    try
+        if m.bg <> invalid then m.bg.uri = ""
+        if m.logo <> invalid then m.logo.uri = ""
+        if m.grid <> invalid then m.grid.content = CreateObject("roSGNode", "ContentNode")
+        if m.chipsGroup <> invalid then m.chipsGroup.removeChildrenIndex(m.chipsGroup.getChildCount(), 0)
+        if m.resumeRow <> invalid then m.resumeRow.removeChildrenIndex(m.resumeRow.getChildCount(), 0)
+    catch e
+    end try
+    m.chips = []
+    m.shown = []
+    m.resumeDef = invalid
+end sub
+
 sub onLogo()
     if m.logo.loadStatus = "ready" and m.logo.uri <> ""
         m.logo.visible = true

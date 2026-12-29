@@ -31,6 +31,9 @@ sub init()
     m.started = false
     m.pauseScreen = m.top.findNode("pauseScreen")
     m.pauseBg = m.top.findNode("pauseBg")
+    artDims = Art_HeroDims(Art_ProfileOf(m.global), Art_UiName())
+    Art_ClampNode(m.loadBg, artDims.w, artDims.h)
+    Art_ClampNode(m.pauseBg, artDims.w, artDims.h)
     m.pauseLogo = m.top.findNode("pauseLogo")
     m.pauseTitle = m.top.findNode("pauseTitle")
     m.pauseMeta = m.top.findNode("pauseMeta")
@@ -1913,26 +1916,99 @@ sub onPosition()
 end sub
 
 
+sub Player_ArtPurge()
+    try
+        if m.loadBg <> invalid and m.loadScreen <> invalid and not m.loadScreen.visible then m.loadBg.uri = ""
+        if m.loadLogo <> invalid and not m.loadLogo.visible then m.loadLogo.uri = ""
+        if m.pauseBg <> invalid and m.pauseScreen <> invalid and not m.pauseScreen.visible then m.pauseBg.uri = ""
+        if m.pauseLogo <> invalid and not m.pauseLogo.visible then m.pauseLogo.uri = ""
+        if m.postBg <> invalid and m.postBox <> invalid and not m.postBox.visible then m.postBg.uri = ""
+        if m.postLogo <> invalid and not m.postLogo.visible then m.postLogo.uri = ""
+        if m.stillBg <> invalid and m.stillBox <> invalid and not m.stillBox.visible then m.stillBg.uri = ""
+        if m.stillLogo <> invalid and not m.stillLogo.visible then m.stillLogo.uri = ""
+        if m.logo <> invalid and not m.logo.visible then m.logo.uri = ""
+        if m.nextThumb <> invalid and m.nextCard <> invalid and not m.nextCard.visible then m.nextThumb.uri = ""
+        if m.srcPanel <> invalid and not m.srcPanel.visible
+            try
+                m.srcPanel.unobserveField("result")
+                p = m.srcPanel.getParent()
+                if p <> invalid then p.removeChild(m.srcPanel)
+            catch e
+            end try
+            m.srcPanel = invalid
+        end if
+        if m.epPanel <> invalid and not m.epPanel.visible and m.epPanel.getChildCount() > 0
+            m.epPanel.removeChildrenIndex(m.epPanel.getChildCount(), 0)
+        end if
+        m.subGroupsCache = invalid
+    catch e
+    end try
+end sub
+
 sub onUnmount()
     m.unmounted = true
     try
         Ex_StopChapters()
         Ex_StopAutoSync()
         Ex_StopEmbedded()
+        Ex_StopSubTask()
     catch e
     end try
     try
-        if m.hideTimer <> invalid then m.hideTimer.control = "stop"
-        if m.pauseTimer <> invalid then m.pauseTimer.control = "stop"
-        if m.seekTimer <> invalid then m.seekTimer.control = "stop"
-        if m.clockTimer <> invalid then m.clockTimer.control = "stop"
-        if m.bufTimer <> invalid then m.bufTimer.control = "stop"
-        if m.holdTimer <> invalid then m.holdTimer.control = "stop"
-        if m.exTimer <> invalid then m.exTimer.control = "stop"
-        if m.postTimer <> invalid then m.postTimer.control = "stop"
-        if m.subSyncTimer <> invalid then m.subSyncTimer.control = "stop"
-        if m.parentalTimer <> invalid then m.parentalTimer.control = "stop"
+        if m.hideTimer <> invalid
+            m.hideTimer.control = "stop"
+            m.hideTimer.unobserveField("fire")
+        end if
+        if m.pauseTimer <> invalid
+            m.pauseTimer.control = "stop"
+            m.pauseTimer.unobserveField("fire")
+        end if
+        if m.seekTimer <> invalid
+            m.seekTimer.control = "stop"
+            m.seekTimer.unobserveField("fire")
+        end if
+        if m.clockTimer <> invalid
+            m.clockTimer.control = "stop"
+            m.clockTimer.unobserveField("fire")
+        end if
+        if m.bufTimer <> invalid
+            m.bufTimer.control = "stop"
+            m.bufTimer.unobserveField("fire")
+        end if
+        if m.holdTimer <> invalid
+            m.holdTimer.control = "stop"
+            m.holdTimer.unobserveField("fire")
+        end if
+        if m.exTimer <> invalid
+            m.exTimer.control = "stop"
+            m.exTimer.unobserveField("fire")
+        end if
+        if m.postTimer <> invalid
+            m.postTimer.control = "stop"
+            try
+                m.postTimer.unobserveField("fire")
+            catch e
+            end try
+        end if
+        if m.subSyncTimer <> invalid
+            m.subSyncTimer.control = "stop"
+            m.subSyncTimer.unobserveField("fire")
+        end if
+        if m.parentalTimer <> invalid
+            m.parentalTimer.control = "stop"
+            m.parentalTimer.unobserveField("fire")
+        end if
         if m.seekGuard <> invalid then m.seekGuard.control = "stop"
+        if m.loadLogo <> invalid then m.loadLogo.unobserveField("loadStatus")
+        if m.logo <> invalid then m.logo.unobserveField("loadStatus")
+        if m.pauseLogo <> invalid then m.pauseLogo.unobserveField("loadStatus")
+        if m.postLogo <> invalid then m.postLogo.unobserveField("loadStatus")
+        if m.stillLogo <> invalid then m.stillLogo.unobserveField("loadStatus")
+        if m.panel <> invalid
+            m.panel.unobserveField("chosen")
+            m.panel.unobserveField("closed")
+        end if
+        if m.top <> invalid then m.top.unobserveField("focusedChild")
         if m.video <> invalid
             m.video.unobserveField("state")
             m.video.unobserveField("availableAudioTracks")
@@ -1944,8 +2020,14 @@ sub onUnmount()
             m.video.control = "stop"
             m.video.content = invalid
         end if
+        if m.videoHost <> invalid and m.videoHost.getChildCount() > 0
+            m.videoHost.removeChildrenIndex(m.videoHost.getChildCount(), 0)
+        end if
     catch e
     end try
+    Player_ArtPurge()
+    m.exInfo = invalid
+    m.subGroupsCache = invalid
     m.video = invalid
     m.top.video = invalid
     m.loadQueue = []

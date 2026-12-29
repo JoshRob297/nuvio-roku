@@ -30,6 +30,8 @@ sub Ex_Init()
     m.postHint = m.top.findNode("postHint")
     m.epPanel = m.top.findNode("epPanel")
     m.postBg = m.top.findNode("postBg")
+    artDims = Art_HeroDims(Art_ProfileOf(m.global), Art_UiName())
+    Art_ClampNode(m.postBg, artDims.w, artDims.h)
     m.postLogo = m.top.findNode("postLogo")
     m.postTitle = m.top.findNode("postTitle")
     m.postMeta = m.top.findNode("postMeta")
@@ -44,6 +46,7 @@ sub Ex_Init()
     m.postClock = CreateObject("roTimespan")
     m.stillBox = m.top.findNode("stillBox")
     m.stillBg = m.top.findNode("stillBg")
+    Art_ClampNode(m.stillBg, artDims.w, artDims.h)
     m.stillLogo = m.top.findNode("stillLogo")
     m.stillShow = m.top.findNode("stillShow")
     m.stillHeading = m.top.findNode("stillHeading")
@@ -83,6 +86,20 @@ sub Ex_Init()
     m.parentalTimer.observeField("fire", "Ex_HideParental")
     m.video.notificationInterval = 0.25
     Ex_Reset()
+end sub
+
+sub Ex_StopSubTask()
+    if m.subTask <> invalid
+        try
+            m.subTask.unobserveField("result")
+        catch e
+        end try
+        try
+            m.subTask.control = "STOP"
+        catch e
+        end try
+        m.subTask = invalid
+    end if
 end sub
 
 sub Ex_Reset()
@@ -132,7 +149,7 @@ sub Ex_Reset()
     m.autoSyncOn = false
     m.subSyncBaseNote = ""
     m.subUrl = ""
-    m.subTask = invalid
+    Ex_StopSubTask()
     m.subDelayMs = 0
     m.subDelayKey = ""
     m.subLoadStarted = invalid

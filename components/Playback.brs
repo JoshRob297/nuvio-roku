@@ -79,12 +79,74 @@ sub onPlayerCleanupTimer()
     Player_Unload()
 end sub
 
+sub StopProbeTask()
+    if m.probeTask <> invalid
+        try
+            m.probeTask.unobserveField("result")
+        catch e
+        end try
+        try
+            m.probeTask.control = "STOP"
+        catch e
+        end try
+        m.probeTask = invalid
+    end if
+end sub
+
+sub StopExtrasTasks()
+    if type(m.extrasTasks) = "roArray"
+        for each t in m.extrasTasks
+            if t <> invalid
+                try
+                    t.unobserveField("result")
+                catch e
+                end try
+                try
+                    t.control = "STOP"
+                catch e
+                end try
+            end if
+        end for
+    end if
+    m.extrasTasks = []
+end sub
+
+sub StopPrefetchTask()
+    if m.prefetch <> invalid
+        if type(m.prefetch) = "roAssociativeArray" and m.prefetch.task <> invalid
+            try
+                m.prefetch.task.control = "STOP"
+            catch e
+            end try
+        end if
+        m.prefetch = invalid
+    end if
+end sub
+
 sub Player_Unload()
     Player_CancelPendingUnload()
     node = m.player
     video = m.playerVideo
     m.player = invalid
     m.playerVideo = invalid
+    StopStreamTask()
+    StopSubtitleTask()
+    StopProbeTask()
+    StopExtrasTasks()
+    StopPrefetchTask()
+    if m.stallTimer <> invalid
+        try
+            m.stallTimer.control = "stop"
+        catch e
+        end try
+    end if
+    if m.scrobbleTask <> invalid
+        try
+            m.scrobbleTask.control = "STOP"
+        catch e
+        end try
+        m.scrobbleTask = invalid
+    end if
     if m.pipeTask <> invalid then Pipe_Stop()
     if video <> invalid
         try
@@ -101,6 +163,20 @@ sub Player_Unload()
             node.unobserveField("trackPref")
             if node.hasField("active") then node.active = false
             if node.hasField("visible") then node.visible = false
+            if node.hasField("info") then node.info = invalid
+            if node.hasField("metaPatch") then node.metaPatch = invalid
+            if node.hasField("sources") then node.sources = []
+            if node.hasField("sourceCards") then node.sourceCards = []
+            if node.hasField("extraSubs") then node.extraSubs = []
+            if node.hasField("segments") then node.segments = []
+            if node.hasField("parental") then node.parental = []
+            if node.hasField("recs") then node.recs = []
+            if node.hasField("nextInfo") then node.nextInfo = invalid
+            if node.hasField("logo") then node.logo = ""
+        catch e
+        end try
+        try
+            node.callFunc("Player_ArtPurge")
         catch e
         end try
         Router_Detach(node)
@@ -174,7 +250,7 @@ sub openDetails(item as object)
         originalLang: ""
         nextAuto: false
     }
-    m.trailerTask = invalid
+    Details_TasksStop()
     if Left(m.ctx.metaId, 2) = "tt" then m.ctx.imdb = m.ctx.metaId
     m.detailsOpen = true
     Gif_Hide()
@@ -212,14 +288,72 @@ function Details_Poster(item as object) as string
     return ""
 end function
 
+sub Details_TasksStop()
+    if m.metaTask <> invalid
+        try
+            m.metaTask.unobserveField("meta")
+            m.metaTask.unobserveField("comments")
+        catch e
+        end try
+        try
+            m.metaTask.control = "STOP"
+        catch e
+        end try
+        m.metaTask = invalid
+    end if
+    if m.commentTask <> invalid
+        try
+            m.commentTask.unobserveField("comments")
+        catch e
+        end try
+        try
+            m.commentTask.control = "STOP"
+        catch e
+        end try
+        m.commentTask = invalid
+    end if
+    if m.trailerTask <> invalid
+        try
+            m.trailerTask.unobserveField("result")
+        catch e
+        end try
+        try
+            m.trailerTask.control = "STOP"
+        catch e
+        end try
+        m.trailerTask = invalid
+    end if
+end sub
+
 sub closeDetails(refocus as boolean)
     m.detailsOpen = false
+    Details_TasksStop()
     if m.details <> invalid
         m.details.visible = false
         m.details.trailer = {}
+        try
+            m.details.callFunc("Details_Reset")
+        catch e
+        end try
     end if
-    m.metaTask = invalid
-    m.trailerTask = invalid
+    if m.ctx <> invalid
+        m.ctx.seasons = []
+        m.ctx.pool = []
+        m.ctx.streams = []
+        m.ctx.subs = []
+        m.ctx.tried = {}
+        m.ctx.attempts = []
+        m.ctx.subsIds = []
+        m.ctx.meta = invalid
+        m.ctx.episodeMeta = invalid
+        m.ctx.trailer = invalid
+        m.ctx.playingStream = invalid
+        m.ctx.playingUrl = ""
+        m.ctx.metrics = invalid
+        m.ctx.direct = false
+    end if
+    m.extrasData = invalid
+    m.extrasFor = ""
     if refocus
         if m.page = "home" then refreshContinueRow()
         if m.page = "library" then buildLibrary()
@@ -930,6 +1064,12 @@ sub fetchStreams()
         m.streamTask.observeField("streams", "onStreamsLoaded")
         m.ctx.preDone = pre.task.streams <> invalid
     else
+        if pre <> invalid and pre.task <> invalid
+            try
+                pre.task.control = "STOP"
+            catch e
+            end try
+        end if
         m.ctx.preDone = false
         m.streamTask = CreateObject("roSGNode", "StreamTask")
         m.streamTask.manifests = m.manifests
@@ -1214,7 +1354,15 @@ end sub
 
 sub closeStreams(refocus as boolean)
     m.streamsOpen = false
-    if m.streamsScreen <> invalid then m.streamsScreen.visible = false
+    if m.streamsScreen <> invalid
+        m.streamsScreen.visible = false
+        try
+            m.streamsScreen.streams = []
+            m.streamsScreen.info = {}
+            m.streamsScreen.callFunc("Purge")
+        catch e
+        end try
+    end if
     StopStreamTask()
     m.autoTimer.control = "stop"
     if refocus then focusCurrent()
@@ -2081,6 +2229,7 @@ sub Extras_Start()
         if type(m.extrasData.parental) = "roArray" then m.player.parental = m.extrasData.parental
         return
     end if
+    if key <> Str_Of(m.extrasFor) then StopExtrasTasks()
     m.extrasFor = key
     m.player.segments = []
     m.player.parental = []
@@ -2248,6 +2397,12 @@ sub scrobble(action as string)
     if m.ctx.imdb = "" then return
     progress = 0.0
     if Play_Dur() > 0 then progress = Play_Pos() * 100.0 / Play_Dur()
+    if m.scrobbleTask <> invalid
+        try
+            m.scrobbleTask.control = "STOP"
+        catch e
+        end try
+    end if
     task = CreateObject("roSGNode", "AccountTask")
     task.mode = "scrobble"
     task.params = { action: action, imdb: m.ctx.imdb, isShow: isSeries(), season: ToInt(m.ctx.epSeason, -1), episode: ToInt(m.ctx.epEpisode, -1), progress: progress }
@@ -2511,6 +2666,10 @@ sub closePlayer_Run(save as boolean)
     m.scrobbleState = ""
     StopStreamTask()
     StopSubtitleTask()
+    StopProbeTask()
+    StopExtrasTasks()
+    StopPrefetchTask()
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
     Pipe_Stop()
     if m.ctx <> invalid and m.ctx.DoesExist("decided") and not Bool_Of(m.ctx.decided, true)
         m.ctx.decided = true

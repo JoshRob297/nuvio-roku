@@ -108,6 +108,7 @@ sub init()
     m.kbData = {}
     m.lastQuery = ""
     m.heroItem = invalid
+    m.heroNeedsReload = false
     m.heroTask = invalid
     m.catalogTask = invalid
     m.metaTask = invalid
@@ -780,7 +781,55 @@ sub Profile_TrimMemory()
     m.logoCache = {}
     m.posterMap = {}
     m.posterOrder = []
+    Memory_TrimHidden()
     Dbg_Log("memory trim proactive" + Dbg_Mem() + " profile=" + Str_Of(m.perfProfile))
+end sub
+
+sub Memory_TrimHidden()
+    if m.details <> invalid and (not Bool_Of(m.detailsOpen, false) or not m.details.visible)
+        try
+            m.details.callFunc("Details_Reset")
+        catch e
+        end try
+    end if
+    if m.streamsScreen <> invalid and not Bool_Of(m.streamsOpen, false)
+        try
+            m.streamsScreen.callFunc("Purge")
+        catch e
+        end try
+    end if
+    if m.list <> invalid and not m.list.visible and m.list.hasField("config") then m.list.config = {}
+    if m.searchRows <> invalid and m.page <> "search"
+        m.searchRows.content = invalid
+        m.searchRoot = CreateObject("roSGNode", "ContentNode")
+    end if
+    if m.discoverRows <> invalid and m.page <> "discover" then m.discoverRows.content = invalid
+    if m.libraryRows <> invalid and m.page <> "library" and m.page <> "folder" then m.libraryRows.content = invalid
+    covered = m.page <> "home" or not m.hero.visible or overlayOpen() or (m.details <> invalid and m.details.visible)
+    if covered and m.hero <> invalid
+        try
+            m.hero.callFunc("Hero_Release")
+            m.heroNeedsReload = true
+        catch e
+        end try
+    end if
+    if m.player <> invalid
+        try
+            m.player.callFunc("Player_ArtPurge")
+        catch e
+        end try
+    end if
+end sub
+
+sub Hero_RestoreIfNeeded()
+    if not Bool_Of(m.heroNeedsReload, false) then return
+    if m.page <> "home" or m.hero = invalid or not m.hero.visible then return
+    if overlayOpen() then return
+    if m.details <> invalid and m.details.visible then return
+    m.heroNeedsReload = false
+    if m.homeRows <> invalid and m.homeRows.visible and m.homeRows.content <> invalid and m.homeRows.content.getChildCount() > 0
+        showHeroFor(getRowItem(m.homeRows, m.homeRows.rowItemFocused))
+    end if
 end sub
 
 sub Profile_Persist(p as string)
@@ -1529,6 +1578,7 @@ sub focusCurrent()
     else
         focusPage()
     end if
+    Hero_RestoreIfNeeded()
 end sub
 
 sub Toast_Show(text as string)
@@ -1845,6 +1895,7 @@ end sub
 
 sub showHeroFor(item as dynamic)
     if item = invalid then return
+    m.heroNeedsReload = false
     Home_HeroState()
     if item.itemType = "seeall" then return
     if item.itemType = "folder"
@@ -1861,7 +1912,9 @@ sub showHeroFor(item as dynamic)
         if item.hasField("logo") then logo = item.logo
         desc = ""
         if item.hasField("heroDescription") then desc = Str_Of(item.heroDescription)
-        m.hero.data = { title: title, logo: logo, background: item.background, rating: "", metaLine: line, description: desc }
+        bg = Str_Of(item.background)
+        if item.hasField("remote") then bg = Art_Uncache(bg, Str_Of(item.remote))
+        m.hero.data = { title: title, logo: logo, background: bg, rating: "", metaLine: line, description: desc }
         video = ""
         if item.hasField("heroVideo") then video = item.heroVideo
         hasGif = item.hasField("gif") and item.gif <> ""
@@ -1900,8 +1953,13 @@ end sub
 
 function heroData(item as object, meta as dynamic) as object
     logo = item.logo
-    background = item.background
-    if background = "" then background = item.HDPosterUrl
+    background = Str_Of(item.background)
+    remoteBg = ""
+    if item.hasField("remote") then remoteBg = Str_Of(item.remote)
+    if meta <> invalid
+        if Str_Of(meta.background) <> "" and (background = "" or Art_IsLocal(background)) then background = Str_Of(meta.background)
+    end if
+    background = Art_HeroBg(background, remoteBg, Str_Of(item.HDPosterUrl), Str_Of(item.metaId))
     rating = item.rating
     metaLine = item.metaLine
     description = item.description
@@ -2038,6 +2096,43 @@ sub onMemWarning()
     if m.memWarnAt <> invalid and m.memWarnClock.TotalMilliseconds() - m.memWarnAt < 2000 then return
     m.memWarnAt = m.memWarnClock.TotalMilliseconds()
     Poster_Stop()
+    if m.heroTimer <> invalid then m.heroTimer.control = "stop"
+    if m.expandTimer <> invalid then m.expandTimer.control = "stop"
+    if m.searchTimer <> invalid then m.searchTimer.control = "stop"
+    if m.heroTask <> invalid
+        try
+            m.heroTask.unobserveField("meta")
+            m.heroTask.control = "STOP"
+        catch e
+        end try
+        m.heroTask = invalid
+    end if
+    if m.logoTask <> invalid
+        try
+            m.logoTask.unobserveField("logo")
+            m.logoTask.control = "STOP"
+        catch e
+        end try
+        m.logoTask = invalid
+    end if
+    if m.prefetchTask <> invalid
+        try
+            m.prefetchTask.unobserveField("meta")
+            m.prefetchTask.control = "STOP"
+        catch e
+        end try
+        m.prefetchTask = invalid
+    end if
+    m.prefetchQueue = []
+    if m.cardTask <> invalid
+        try
+            m.cardTask.unobserveField("result")
+            m.cardTask.control = "STOP"
+        catch e
+        end try
+        m.cardTask = invalid
+    end if
+    if m.hero <> invalid then m.hero.preload = []
     hideExpanded()
     Gif_Hide()
     m.gifUrl = ""
@@ -2050,6 +2145,7 @@ sub onMemWarning()
     m.posterOrder = []
     Shell_CleanupHidden()
     if m.player <> invalid and Bool_Of(m.playerCleanupPending, false) and not Player_IsOpen() then Player_Unload()
+    Memory_TrimHidden()
     if m.perfProfile <> "low"
         m.perfProfile = "low"
         m.budget = DP_Budget("low")
