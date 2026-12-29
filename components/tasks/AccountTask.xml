@@ -10,6 +10,8 @@
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilPure.brs" />
     <script type="text/brightscript" uri="pkg:/components/UtilApp.brs" />
+    <script type="text/brightscript" uri="pkg:/components/core/EpisodeMap.brs" />
+    <script type="text/brightscript" uri="pkg:/components/core/EpisodeMapCache.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Http.brs" />
     <script type="text/brightscript" uri="pkg:/components/Mdb.brs" />
@@ -21,6 +23,7 @@
     <script type="text/brightscript" uri="pkg:/components/Servers.brs" />
     <script type="text/brightscript" uri="pkg:/components/Plex.brs" />
     <script type="text/brightscript" uri="pkg:/components/Track.brs" />
+    <script type="text/brightscript" uri="pkg:/components/TrackMap.brs" />
     <script type="text/brightscript" uri="pkg:/components/RatingsSync.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/AccountTask.brs" />
 </component>

@@ -526,6 +526,8 @@ const suites = [
   { name: "test_chapter_skip.brs", files: [...corePure, p("components/core/ChapterSkip.brs"), assertLib] },
   { name: "test_phase6e.brs", files: [...core, p("components/core/ChapterSkip.brs"), p("components/Store.brs"), p("components/views/PlayerExtras.brs"), assertLib] },
   { name: "test_phase7.brs", files: [...corePure, assertLib] },
+  { name: "test_episode_map.brs", files: [...corePure, p("components/core/EpisodeMap.brs"), assertLib] },
+  { name: "test_track_map.brs", files: [...corePure, p("components/core/EpisodeMap.brs"), p("components/core/EpisodeMapCache.brs"), p("components/TrackMap.brs"), assertLib] },
 ];
 
 function runSuite(suite) {

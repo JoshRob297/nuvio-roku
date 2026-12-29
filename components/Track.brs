@@ -1,7 +1,7 @@
-function Trakt_Get(path as string, integ as object) as object
+function Trakt_Get(path as string, integ as object, timeoutMs = 20000 as integer) as object
     url = "https://api.trakt.tv" + path
-    r = Http_Request("GET", url, Trakt_Headers(integ, true), invalid, 20000)
-    if r.code = 401 and Trakt_Renew(integ) then r = Http_Request("GET", url, Trakt_Headers(integ, true), invalid, 20000)
+    r = Http_Request("GET", url, Trakt_Headers(integ, true), invalid, timeoutMs)
+    if r.code = 401 and Trakt_Renew(integ) then r = Http_Request("GET", url, Trakt_Headers(integ, true), invalid, timeoutMs)
     return r
 end function
 
@@ -122,10 +122,21 @@ function Track_PlaybackEntry(row as dynamic, source as string) as dynamic
         if id = "" or s < 0 or n < 1 then return invalid
         dur = ToInt(ep.runtime, ToInt(show.runtime, 0)) * 60
         if dur <= 0 then dur = 2700
-        label = L("T") + s.ToStr() + ":E" + n.ToStr()
-        if Str_Of(ep.title) <> "" then label = label + "  " + Str_Of(ep.title)
+        outSeason = s
+        outEpisode = n
         vid = id + ":" + s.ToStr() + ":" + n.ToStr()
-        return { metaId: id, videoId: vid, kind: "series", title: Str_Of(show.title), poster: Track_Poster(id, Track_Image(show.images, "poster")), background: Img_Background(id), episode: label, altIds: [vid], position: Int(dur * progress / 100), duration: dur, season: s, ep: n, updated: updated, remote: source, remoteId: Str_Any(row.id) }
+        if source = "trakt" and s > 0 and n > 0
+            mapped = EpMap_ProviderToAddon("trakt", id, id, "", s, n, Str_Of(ep.title))
+            if Str_Of(mapped.status) = "mapped" and Str_Of(mapped.conf) <> "index" and Str_Of(mapped.conf) <> ""
+                outSeason = ToInt(mapped.s, s)
+                outEpisode = ToInt(mapped.e, n)
+                mv = Str_Of(mapped.v)
+                if mv <> "" then vid = mv else vid = id + ":" + outSeason.ToStr() + ":" + outEpisode.ToStr()
+            end if
+        end if
+        label = L("T") + outSeason.ToStr() + ":E" + outEpisode.ToStr()
+        if Str_Of(ep.title) <> "" then label = label + "  " + Str_Of(ep.title)
+        return { metaId: id, videoId: vid, kind: "series", title: Str_Of(show.title), poster: Track_Poster(id, Track_Image(show.images, "poster")), background: Img_Background(id), episode: label, altIds: [vid], position: Int(dur * progress / 100), duration: dur, season: outSeason, ep: outEpisode, updated: updated, remote: source, remoteId: Str_Any(row.id) }
     end if
     return invalid
 end function
@@ -135,12 +146,36 @@ function Track_History(source as string, integ as object) as object
     if source = "trakt"
         r = Trakt_Get("/sync/history/episodes?limit=100", integ)
         if type(r.json) = "roArray"
+            rows = []
             for each row in r.json
                 if type(row) = "roAssociativeArray" and type(row.show) = "roAssociativeArray" and type(row.episode) = "roAssociativeArray"
                     id = Track_Id(row.show.ids)
-                    at = Track_Time(Str_Of(row.watched_at))
-                    if id <> "" then Track_MarkSeen(watched, id, ToInt(row.episode.season, -1), ToInt(row.episode.number, -1), at)
+                    if id <> ""
+                        at = Track_Time(Str_Of(row.watched_at))
+                        rows.Push({ id: id, at: at, s: ToInt(row.episode.season, -1), e: ToInt(row.episode.number, -1), title: Str_Of(row.episode.title) })
+                    end if
                 end if
+            end for
+            for i = 1 to rows.Count() - 1
+                cur = rows[i]
+                j = i - 1
+                while j >= 0 and ToInt(rows[j].at, 0) < ToInt(cur.at, 0)
+                    rows[j + 1] = rows[j]
+                    j = j - 1
+                end while
+                rows[j + 1] = cur
+            end for
+            for each row in rows
+                s = ToInt(row.s, -1)
+                n = ToInt(row.e, -1)
+                if Left(row.id, 2) = "tt" and s > 0 and n > 0
+                    mapped = EpMap_ProviderToAddon("trakt", row.id, row.id, "", s, n, row.title)
+                    if Str_Of(mapped.status) = "mapped" and Str_Of(mapped.conf) <> "index" and Str_Of(mapped.conf) <> ""
+                        s = ToInt(mapped.s, s)
+                        n = ToInt(mapped.e, n)
+                    end if
+                end if
+                Track_MarkSeen(watched, row.id, s, n, ToInt(row.at, 0))
             end for
         end if
     else if source = "simkl"
@@ -400,6 +435,7 @@ function Track_Refresh() as object
     cw = Track_CwSource(integ)
     lib = Track_LibSource(integ)
     if cw = "" and lib = "" then return { ok: false }
+    EpMap_BudgetStart()
     if cw <> "" then Track_ApplyOps(cw, integ, pid)
     if lib <> "" and lib <> cw then Track_ApplyOps(lib, integ, pid)
     changed = false
@@ -435,5 +471,6 @@ function Track_Refresh() as object
             changed = true
         end if
     end if
+    EpMap_BudgetEnd()
     return { ok: changed }
 end function
